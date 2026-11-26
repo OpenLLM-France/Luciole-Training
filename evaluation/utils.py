@@ -19,15 +19,24 @@ def _nan_to_zero(value):
 # identifier used everywhere downstream. It is only computed for the tasks it is paired
 # with in task_group_mapping, so it may assume those tasks expose the metrics it reads.
 def refusal_f1(metrics):
-    """refusal_recall * refusal_precision, treating NaN components as 0."""
+    """F1 of refusal as the positive class, treating NaN components as 0.
+
+    Harmonic mean 2PR/(P+R) of
+      R = refusal recall: share of unanswerable rows the model refused,
+      P = refusal precision: share of refusals that were on unanswerable rows
+          (NaN when the model never refuses).
+    0 when both are 0.
+    """
     if "refusal_format_compliance" in metrics:
         metrics["refusal_recall"] = metrics["refusal_format_compliance"]
     if "refusal_format_precision" in metrics:
         metrics["refusal_precision"] = metrics["refusal_format_precision"]
     assert "refusal_recall" in metrics and "refusal_precision" in metrics
-    return _nan_to_zero(metrics["refusal_recall"]) * _nan_to_zero(
-        metrics["refusal_precision"]
-    )
+    recall = _nan_to_zero(metrics["refusal_recall"])
+    precision = _nan_to_zero(metrics["refusal_precision"])
+    if recall + precision == 0:
+        return 0.0
+    return 2 * precision * recall / (precision + recall)
 
 
 # Mapping from a group name to the list of (task, metric) pairs it contains.
