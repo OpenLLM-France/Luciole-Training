@@ -16,7 +16,7 @@ done
 # rag3 (luciole_rag v2) reads the private OpenLLM-France/Luciole_RAG_bench at the
 # revision lighteval pins: HF_TOKEN must have access to the organization. One
 # sample per task is enough to cache the whole splits.
-lighteval accelerate "model_name=Qwen/Qwen3-0.6B" tasks/rag3.txt --max-samples 1
+lighteval accelerate "model_name=Qwen/Qwen3-0.6B" tasks/rag3_generic.txt --max-samples 1 || exit $?
 
 for TASK in fr multilingual reasoning ; do
     lighteval accelerate "model_name=Qwen/Qwen3-0.6B" tasks/${TASK}.txt --custom-tasks lighteval.tasks.multilingual.tasks

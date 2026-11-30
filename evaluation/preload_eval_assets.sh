@@ -9,6 +9,7 @@ conda activate eval-env
 
 export HF_HOME=$qgz_ALL_CCFRSCRATCH/.cache/huggingface
 
+hf download Qwen/Qwen3-32B || exit $?  # local judge for rag3_generic
 hf download flowaicom/Flow-Judge-v0.1
 hf download meta-llama/Llama-Guard-4-12B     # safety (gen 4 ; gated)
 hf download allenai/wildguard                # safety/ WildJailbreak
