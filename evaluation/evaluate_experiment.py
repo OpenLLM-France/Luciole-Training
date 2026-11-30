@@ -38,7 +38,7 @@ module load arch/{gpu}
 module load anaconda-py3/2024.06
 module load nccl/2.27.3-1-cuda
 module load git
-conda activate eval-env
+conda activate {conda_env}
 
 export OpenLLM_OUTPUT=${{OpenLLM_OUTPUT:-$qgz_ALL_CCFRSCRATCH/OpenLLM-BPI-output}}
 export HF_HOME=${{HF_HOME:-$qgz_ALL_CCFRSCRATCH/.cache/huggingface}}
@@ -304,6 +304,7 @@ def launch_evaluation(
     dry_run=False,
     infer_ckpt_name=False,
     is_nemo_rl=False,
+    conda_env="eval-env",
 ):
     experiment_path = Path(experiment_path)
     task_to_evaluate = Path(task_to_evaluate)
@@ -517,6 +518,7 @@ def launch_evaluation(
         task_name=task_to_evaluate.stem,
         time=time,
         service_quality=service_quality,
+        conda_env=conda_env,
     )
 
     array_filename = job_dir / "job_array_eval.slurm"
@@ -642,6 +644,12 @@ def get_parser():
         action="store_true",
         help="If set, use Nemo-RL specific settings.",
     )
+    parser.add_argument(
+        "--conda_env",
+        type=str,
+        default="eval-env",
+        help="Conda environment activated in the eval SLURM job (default: eval-env).",
+    )
     return parser
 
 
@@ -667,4 +675,5 @@ if __name__ == "__main__":
         gpus=args.gpus,
         dry_run=args.dry_run,
         is_nemo_rl=args.is_nemo_rl,
+        conda_env=args.conda_env,
     )

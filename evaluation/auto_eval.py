@@ -121,7 +121,7 @@ export HF_HUB_OFFLINE=1
 
 module purge
 module load anaconda-py3/2024.06
-conda activate eval-env
+conda activate {conda_env}
 
 python {source_path}/evaluation/plot_results.py {compared_models} --group all {plot_groups} --output_path {experiment_path}/figs --dpi 150
 
@@ -231,6 +231,7 @@ def launch_evaluation(
     infer_ckpt_name=True,
     last_checkpoint_only=False,
     dry_run=False,
+    conda_env="eval-env",
 ):
     import evaluate_experiment
 
@@ -505,6 +506,7 @@ def launch_evaluation(
             lighteval_kwargs=lighteval_kwargs,
             additional_model_args=merged_model_args,
             is_nemo_rl=args.is_nemo_rl,
+            conda_env=conda_env,
         )
         if job_id is not None:
             job_ids.append(job_id)
@@ -522,6 +524,7 @@ def launch_plot(
     dependency_job_id=None,
     eval_type="pretrain",
     dry_run=False,
+    conda_env="eval-env",
 ):
     print(f"Launching plot for {experiment_path}")
     # Plot groups are selected from the base eval_type, ignoring any "/filter" suffix.
@@ -597,6 +600,7 @@ def launch_plot(
         plot_groups=plot_groups,
         email=email.replace(",", " "),
         account_cpu=os.environ.get("SLURM_ACCOUNT_CPU", "qgz@cpu"),
+        conda_env=conda_env,
     )
 
     job_filename = job_dir / "plot_job.slurm"
@@ -714,6 +718,12 @@ if __name__ == "__main__":
         "--dry_run", action="store_true", help="If set, do not submit jobs."
     )
     parser.add_argument(
+        "--conda_env",
+        type=str,
+        default="eval-env",
+        help="Conda environment activated in the eval and plot SLURM jobs (default: eval-env).",
+    )
+    parser.add_argument(
         "--is_nemo_rl", action="store_true", help="Convert Nemo-RL ckpts."
     )
     parser.add_argument("--latest", action="store_true", help="Convert Nemo-RL ckpts.")
@@ -791,6 +801,7 @@ if __name__ == "__main__":
         additional_model_args=args.additional_model_args,
         last_checkpoint_only=args.last_checkpoint_only,
         dry_run=args.dry_run,
+        conda_env=args.conda_env,
     )
 
     if not args.hf_model:
@@ -802,4 +813,5 @@ if __name__ == "__main__":
             email=args.email,
             eval_type=args.eval_type,
             dry_run=args.dry_run,
+            conda_env=args.conda_env,
         )
