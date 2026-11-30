@@ -335,7 +335,7 @@ def launch_evaluation(
             "export LUCIOLE_RAG_JUDGE_BACKEND=vllm\n"
             "export LLM_MODEL=Qwen/Qwen3-32B\n"
             "export LIGHTEVAL_JUDGE_GPU_MEM_UTIL=${LIGHTEVAL_JUDGE_GPU_MEM_UTIL:-0.95}\n"
-            "export LIGHTEVAL_JUDGE_MAX_MODEL_LEN=${LIGHTEVAL_JUDGE_MAX_MODEL_LEN:-32768}\n"
+            "export LIGHTEVAL_JUDGE_MAX_MODEL_LEN=${LIGHTEVAL_JUDGE_MAX_MODEL_LEN:-16384}\n"
             "export LUCIOLE_RAG_JUDGE_ENABLE_THINKING=${LUCIOLE_RAG_JUDGE_ENABLE_THINKING:-0}\n"
         )
 
