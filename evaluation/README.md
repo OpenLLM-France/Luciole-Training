@@ -80,8 +80,8 @@ the local vLLM judge. Run both preload scripts above before submitting offline
 jobs, with Hugging Face access to `OpenLLM-France/Luciole_RAG_bench`.
 The judge uses a 32K context on an 80 GB GPU with thinking disabled by default.
 The rag and quick plots report fuzzy answer matching, semantic refusal recall and semantic refusal F1.
-F1 uses the per-sample verdicts saved by default with `--save-details`. Unreadable
-verdicts are excluded. Runs without saved verdicts omit the F1 point.
+The F1 is lighteval's `refusal_judge_f1` (lighteval#12): refusal judge on unanswerable rows, factual
+judge on answerable ones, unreadable verdicts excluded. Runs made before it have no F1 point.
 
 ### Evaluate all checkpoints of an experiment
 

@@ -785,32 +785,6 @@ def add_derived_metrics(results):
             task_metrics[name] = fn(task_metrics)
 
 
-def add_refusal_judge_f1(results, result_file):
-    """Recover exact refusal counts from the matching run's per-sample verdicts."""
-    results_dir = next((p for p in result_file.parents if p.name == "results"), None)
-    if results_dir is None:
-        return
-    timestamp = result_file.stem.removeprefix("results_")
-    model = result_file.parent.relative_to(results_dir)
-    details_dir = results_dir.parent / "details" / model / timestamp
-    for task, metrics in results.items():
-        if "refusal_judge_f1" in metrics or "refusal_judge_recall" not in metrics:
-            continue
-        if not re.fullmatch(r"(?:community\|)?luciole_rag_v2:[^|]+_generic\|\d+", task):
-            continue
-        path = details_dir / f"details_{task}_{timestamp}.parquet"
-        if not path.is_file():
-            continue
-        verdicts = pd.DataFrame(pd.read_parquet(path, columns=["metric"])["metric"].tolist())
-        positives = verdicts["refusal_judge_recall"]
-        tp = positives.eq(1).sum()
-        fn = positives.eq(0).sum()
-        fp = verdicts["false_refusal_judge"].eq(1).sum()
-        denominator = 2 * tp + fp + fn
-        if denominator:
-            metrics["refusal_judge_f1"] = 2 * tp / denominator
-
-
 def read_json_file(file_path):
     file_path = Path(file_path)
     try:
@@ -820,7 +794,6 @@ def read_json_file(file_path):
         raise RuntimeError(f"Could not read JSON file {file_path}") from err
 
     add_derived_metrics(data["results"])
-    add_refusal_judge_f1(data["results"], file_path)
 
     df = (
         pd.DataFrame(data["results"])
