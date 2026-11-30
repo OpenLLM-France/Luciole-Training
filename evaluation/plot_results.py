@@ -793,6 +793,8 @@ _METRIC_TITLE_KINDS = [
 
 
 def format_metric_for_title(metric):
+    if metric == "refusal_judge_f1":
+        return "Refusal F1 (judge)"
     # Metrics named "<prefix>_<kind>" (kind in f1/f1_score/acc/em): show the kind,
     # prefixed by a single meaningful word if one remains (e.g. refusal_f1 -> "Refusal F1",
     # qa_f1_score -> "QA F1"), otherwise just the kind (e.g. answer_em -> "EM").
