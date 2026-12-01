@@ -218,6 +218,41 @@ def launch_conversion(
     return job_id
 
 
+def generation_parameters_arg(params):
+    """Render a dict as the lighteval model arg ``generation_parameters={key:value,...}``."""
+    return (
+        "generation_parameters={"
+        + ",".join(f"{k}:{v}" for k, v in params.items())
+        + "}"
+    )
+
+
+# Launch settings of the AIME tasks (aime, aime_fr). They are shared with the AIME variants of
+# ON_DEMAND_TASKS, so a change here applies to every AIME launch. The thinking budget is raised
+# to 16384 (vs the lighteval default 5000: AIME reasoning was truncated at 5000 for most
+# samples) and the answer budget is 16000 in the task configs, so the context must hold
+# thinking + answer + prompt.
+AIME_GENERATION_PARAMETERS = {"thinking_budget": 16384}
+AIME_LAUNCH_SETTINGS = dict(
+    max_model_length=49152,
+    max_samples=1000,
+    additional_model_args=generation_parameters_arg(AIME_GENERATION_PARAMETERS),
+)
+
+# Tasks that no default eval_type launches, only their own name does (--eval_type <name>),
+# with these launch settings instead of the generic ones of a bare tasks/<name>.txt launch.
+ON_DEMAND_TASKS = {
+    # AIME pass@1 averaged over 5 samples (aime25-5, aime25-5-fr): the AIME settings plus
+    # sampling, since n > 1 requires temperature > 0 (the task configs keep greedy defaults).
+    "aime_5": dict(
+        AIME_LAUNCH_SETTINGS,
+        additional_model_args=generation_parameters_arg(
+            {**AIME_GENERATION_PARAMETERS, "temperature": 0.6, "top_p": 0.95}
+        ),
+    ),
+}
+
+
 def launch_evaluation(
     experiment_path,
     multiple_of=1,
@@ -328,14 +363,9 @@ def launch_evaluation(
                     task_to_evaluate=f"tasks/{task}.txt",
                     multiple_of=multiple_of,
                     command=command,
-                    # Raised thinking budget (16384 vs the lighteval default 5000): AIME
-                    # reasoning was truncated at 5000 for the large majority of samples. The
-                    # answer budget is 16000 in the aime25 / aime25-fr task configs, so the
-                    # context must hold thinking + answer + prompt; bump max_model_length.
-                    max_model_length=49152,
-                    additional_model_args="generation_parameters={thinking_budget:16384}",
-                    max_samples=1000,
                     gpus=gpus,
+                    # Thinking budget, context and max samples: see AIME_LAUNCH_SETTINGS.
+                    **AIME_LAUNCH_SETTINGS,
                 )
                 for task in ["aime", "aime_fr"]
             ]
@@ -446,6 +476,18 @@ def launch_evaluation(
             for length in lengths
         ]
 
+    # A task with its own launch settings, launched by name (see ON_DEMAND_TASKS).
+    if not COMMANDS and eval_type in ON_DEMAND_TASKS:
+        COMMANDS.append(
+            dict(
+                task_to_evaluate=f"tasks/{eval_type}.txt",
+                multiple_of=multiple_of,
+                command=command,
+                gpus=gpus,
+                **ON_DEMAND_TASKS[eval_type],
+            )
+        )
+
     if not COMMANDS and os.path.isfile(
         Path(__file__).parent / "tasks" / f"{eval_type}.txt"
     ):
@@ -486,14 +528,16 @@ def launch_evaluation(
 
     for command in COMMANDS:
         cmd = dict(command)
-        # A command may carry its own additional_model_args (e.g. a per-benchmark
-        # generation_parameters={thinking_budget:...}); append it after the global ones.
+        # A command may carry its own additional_model_args (launch defaults, e.g. a
+        # per-benchmark generation_parameters={thinking_budget:...}). The global
+        # --additional_model_args are appended after them so that they take precedence:
         # lighteval merges repeated dicts (generation_parameters, chat_template_kwargs,
-        # engine_kwargs), so a global generation_parameters={temperature:...} is kept and only
-        # the keys given again here (later wins) are overridden.
+        # engine_kwargs) and later keys win, so e.g. a global
+        # generation_parameters={temperature:0.1} overrides only the temperature and keeps
+        # the command's other keys (thinking_budget, ...).
         per_command_model_args = cmd.pop("additional_model_args", None)
         merged_model_args = (
-            ",".join(a for a in (additional_model_args, per_command_model_args) if a)
+            ",".join(a for a in (per_command_model_args, additional_model_args) if a)
             or None
         )
         job_id = evaluate_experiment.launch_evaluation(
@@ -654,7 +698,9 @@ if __name__ == "__main__":
         default="pretrain",
         help=(
             "Type of evaluation to perform: one of 'pretrain', 'finetune', 'ruler', "
-            "'ruler_<length>' (e.g. 'ruler_4096'), 'context_extension'. "
+            "'ruler_<length>' (e.g. 'ruler_4096'), 'context_extension', or the name of a "
+            "task file of tasks/ to launch it alone (e.g. 'aime_5': tasks listed in "
+            "ON_DEMAND_TASKS get their own launch settings, others generic ones). "
             "Append '/<filter>' to launch only the tasks whose file name matches the "
             "<filter> regex, e.g. 'finetune/safety' (safety.txt + safety_fr.txt) or "
             "'finetune/safety_fr' (safety_fr.txt only)."
