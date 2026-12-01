@@ -34,7 +34,7 @@ widget:
 https://github.com/huggingface/huggingface_hub/blob/main/src/huggingface_hub/templates/modelcard_template.md?plain=1
 -->
 
-![luciole_logo.png](luciole_logo.png)
+![luciole_logo.png](https://cdn-uploads.huggingface.co/production/uploads/62cd40e0299c0c2e0e4261a4/v6U1kRv08tub0-WJslLKq.png)
 
 
 **Table of Contents**
