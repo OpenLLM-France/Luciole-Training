@@ -1,4 +1,4 @@
-defaults: "template.yaml"
+defaults: "template_8b.yaml"
 
 sft:
   max_num_steps: 3168 # This will change based on dataset size # 2 epochs * floor(3,244,439 rows / 2048) (sum of floor(rows * weight), drop_last)
