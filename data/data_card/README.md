@@ -1,6 +1,6 @@
 # Data card for The Luciole Training Dataset 
 
-![luciole_logo.png](luciole_logo.png)
+![luciole_logo.png](https://cdn-uploads.huggingface.co/production/uploads/62cd40e0299c0c2e0e4261a4/v6U1kRv08tub0-WJslLKq.png)
 
 <!-- inspired from the following template:
 https://github.com/huggingface/huggingface_hub/blob/main/src/huggingface_hub/templates/datasetcard_template.md
@@ -236,10 +236,10 @@ For each dataset that underwent preprocessing, details can be found in the scrip
 
 #### Claire (French and English)
 * <u>Sources</u>:
-  * French dataset: [OpenLLM-France/Claire-Dialogue-French-0.1](https://huggingface.co/datasets/OpenLLM-France/Claire-Dialogue-French-0.1). License: CC BY-NC-SA 4.0.
-  * English dataset: [OpenLLM-France/Claire-Dialogue-English-0.1](https://huggingface.co/datasets/OpenLLM-France/Claire-Dialogue-English-0.1). License: CC BY-NC-SA 4.0.
+  * French dataset: [OpenLLM-France/Claire-Dialogue-French-CC-BY-SA](https://huggingface.co/datasets/OpenLLM-France/Claire-Dialogue-French-CC-BY-SA). License: CC BY-SA 4.0.
+  * English dataset: [OpenLLM-France/Claire-Dialogue-English-CC-BY-SA](https://huggingface.co/datasets/OpenLLM-France/Claire-Dialogue-English-CC-BY-SA). License: CC BY-SA 4.0.
 * <u>Extracted from</u>: see the datacards for the French and English datasets.
-* <u>Description</u>: The Claire datasets are composed of transcripts of spoken conversations -- including parliamentary proceedings, interviews, debates, meetings, and free conversations -- as well as some written conversations from theater plays and written chats. The dataset is designed to help downstream performance of models fine-tuned for tasks requiring the comprehension of spontaneous spoken conversation, such as meeting summarization. Each dialogue is split into speech turns, and each speech turn is labeled with the name of the speaker or a unique identifier. See the composition details for the <a href="https://huggingface.co/datasets/OpenLLM-France/Lucie-Training-Dataset/blob/main/figures/fig_distribution_claire-french_pie.png">French dataset</a> and the <a href="https://huggingface.co/datasets/OpenLLM-France/Lucie-Training-Dataset/blob/main/figures/fig_distribution_claire-english_pie.png">English dataset</a> for a high-level view of the distribution of different types of documents in each dataset.
+* <u>Description</u>: The Claire datasets are composed of transcripts of spoken conversations -- including parliamentary proceedings, interviews, debates, meetings, and free conversations -- as well as some written conversations from theater plays and written chats. The dataset is designed to help downstream performance of models fine-tuned for tasks requiring the comprehension of spontaneous spoken conversation, such as meeting summarization. Each dialogue is split into speech turns, and each speech turn is labeled with the name of the speaker or a unique identifier.
 * <u>Citation</u>: Julie Hunter, Jérôme Louradour, Virgile Rennard, Ismaïl Harrando, Guokan Shang, Jean-Pierre Lorré (2023). The Claire French Dialogue Dataset. [arXiv:2311.16840](https://arxiv.org/abs/2311.16840).
 
 
