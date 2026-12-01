@@ -487,8 +487,10 @@ def launch_evaluation(
     for command in COMMANDS:
         cmd = dict(command)
         # A command may carry its own additional_model_args (e.g. a per-benchmark
-        # generation_parameters={...}); merge it after the global ones. generation_parameters
-        # is matched greedily and must appear once, so keeping it last avoids clashes.
+        # generation_parameters={thinking_budget:...}); append it after the global ones.
+        # lighteval merges repeated dicts (generation_parameters, chat_template_kwargs,
+        # engine_kwargs), so a global generation_parameters={temperature:...} is kept and only
+        # the keys given again here (later wins) are overridden.
         per_command_model_args = cmd.pop("additional_model_args", None)
         merged_model_args = (
             ",".join(a for a in (additional_model_args, per_command_model_args) if a)
