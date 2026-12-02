@@ -240,18 +240,24 @@ AIME_LAUNCH_SETTINGS = dict(
     max_samples=1000,
     additional_model_args=generation_parameters_arg(AIME_GENERATION_PARAMETERS),
 )
-
-# Tasks that no default eval_type launches, only their own name does (--eval_type <name>),
-# with these launch settings instead of the generic ones of a bare tasks/<name>.txt launch.
-ON_DEMAND_TASKS = {
-    # AIME pass@1 averaged over 5 samples (aime25-5, aime25-5-fr): the AIME settings plus
-    # sampling, since n > 1 requires temperature > 0 (the task configs keep greedy defaults).
-    "aime_5": dict(
-        AIME_LAUNCH_SETTINGS,
-        additional_model_args=generation_parameters_arg(
-            {**AIME_GENERATION_PARAMETERS, "temperature": 0.6, "top_p": 0.95}
-        ),
+# AIME pass@1 averaged over 5 samples (aime_5: aime25-5 + aime25-5-fr), the AIME of the finetune
+# suite: the AIME settings plus sampling, since n > 1 requires temperature > 0 (the task configs
+# keep greedy defaults). T=0.8, top_p=0.9, top_k=40 gave the best AIME scores for both Luciole
+# and Olala (the setting of the Olala report).
+AIME_5_LAUNCH_SETTINGS = dict(
+    AIME_LAUNCH_SETTINGS,
+    additional_model_args=generation_parameters_arg(
+        {**AIME_GENERATION_PARAMETERS, "temperature": 0.8, "top_p": 0.9, "top_k": 40}
     ),
+)
+
+# Tasks with their own launch settings when launched by name (--eval_type <name>), instead of
+# the generic ones of a bare tasks/<name>.txt launch. aime/aime_fr (greedy, 1 sample) are no
+# longer in the finetune suite, which runs aime_5 instead.
+ON_DEMAND_TASKS = {
+    "aime": AIME_LAUNCH_SETTINGS,
+    "aime_fr": AIME_LAUNCH_SETTINGS,
+    "aime_5": AIME_5_LAUNCH_SETTINGS,
 }
 
 
@@ -269,6 +275,7 @@ def launch_evaluation(
     last_checkpoint_only=False,
     dry_run=False,
     conda_env="eval-env",
+    gpus=None,
 ):
     import evaluate_experiment
 
@@ -291,7 +298,8 @@ def launch_evaluation(
         else:
             model_size = 8
 
-    gpus = 1 if model_size <= 32 else (4 if model_size > 60 else 2)
+    if gpus is None:  # not forced with --gpus: guess from the model size
+        gpus = 1 if model_size <= 32 else (4 if model_size > 60 else 2)
 
     if eval_type in ["pretrain", "context_extension"]:
         COMMANDS += [
@@ -366,36 +374,41 @@ def launch_evaluation(
                     multiple_of=multiple_of,
                     command=command,
                     gpus=gpus,
-                    # Thinking budget, context and max samples: see AIME_LAUNCH_SETTINGS.
-                    **AIME_LAUNCH_SETTINGS,
+                    # AIME 2025 EN + FR, pass@1 over 5 samples at T=0.8 (thinking budget,
+                    # context, sampling: see AIME_5_LAUNCH_SETTINGS). Greedy aime / aime_fr
+                    # can still be launched by name (ON_DEMAND_TASKS).
+                    **AIME_5_LAUNCH_SETTINGS,
                 )
-                for task in ["aime", "aime_fr"]
+                for task in ["aime_5"]
             ]
             + [
                 dict(
                     task_to_evaluate=f"tasks/{task}.txt",
                     multiple_of=multiple_of,
                     command=command,
-                    max_model_length=65536,
-                    # Raised thinking budget (16384 vs the default 5000): GPQA/LCB reasoning
-                    # was truncated at 5000 for 70 to 92 percent of samples. The 65536 context
-                    # already holds 16384 thinking + the 32768 answer budget + the prompt.
-                    additional_model_args="generation_parameters={thinking_budget:16384}",
+                    # Thinking budget 48000 (the default 5000 cut the reasoning of thinking models
+                    # on 70 to 85 percent of GPQA/LCB samples, and 16384 still cuts it on hard
+                    # problems, as on AIME). The context holds 48000 thinking + the 32768 answer
+                    # budget of these tasks + the longest prompt (about 2800 tokens): 98304.
+                    max_model_length=98304,
+                    additional_model_args="generation_parameters={thinking_budget:48000}",
                     max_samples=1000,
                     gpus=gpus,
                 )
                 for task in ["live_code_bench", "gpqa", "gpqa-fr"]
             ]
             + [
-                # Presupposition (PCBench/FalseQA/RedTeaching) split into its own command so the
-                # raised thinking budget (16384) applies only here, not to the finetune tasks it
-                # used to share a command with. PCBench answer budget is 8192 in its task config.
+                # Presupposition (PCBench/FalseQA/RedTeaching) in its own command so that its
+                # raised thinking budget applies only here. Thinking budget 32768 (PCBench
+                # reasoning was cut at 5000 for 59 percent of samples); the context holds it +
+                # the largest answer budget of these tasks (8192, PCBench) + the longest prompt
+                # (about 2700 tokens): 49152.
                 dict(
                     task_to_evaluate="tasks/presupposition.txt",
                     multiple_of=multiple_of,
                     command=command,
-                    max_model_length=32768,
-                    additional_model_args="generation_parameters={thinking_budget:16384}",
+                    max_model_length=49152,
+                    additional_model_args="generation_parameters={thinking_budget:32768}",
                     max_samples=1000,
                     gpus=gpus,
                 )
@@ -774,6 +787,13 @@ if __name__ == "__main__":
         help="Conda environment activated in the eval and plot SLURM jobs (default: eval-env).",
     )
     parser.add_argument(
+        "--gpus",
+        type=int,
+        default=None,
+        help="Number of GPUs of each evaluation job (default: guessed from the model size "
+        "found in the experiment path). RULER jobs keep their own per-length setting.",
+    )
+    parser.add_argument(
         "--is_nemo_rl", action="store_true", help="Convert Nemo-RL ckpts."
     )
     parser.add_argument("--latest", action="store_true", help="Convert Nemo-RL ckpts.")
@@ -852,6 +872,7 @@ if __name__ == "__main__":
         last_checkpoint_only=args.last_checkpoint_only,
         dry_run=args.dry_run,
         conda_env=args.conda_env,
+        gpus=args.gpus,
     )
 
     if not args.hf_model:
