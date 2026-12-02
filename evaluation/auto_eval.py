@@ -228,13 +228,15 @@ def generation_parameters_arg(params):
 
 
 # Launch settings of the AIME tasks (aime, aime_fr). They are shared with the AIME variants of
-# ON_DEMAND_TASKS, so a change here applies to every AIME launch. The thinking budget is raised
-# to 16384 (vs the lighteval default 5000: AIME reasoning was truncated at 5000 for most
-# samples) and the answer budget is 16000 in the task configs, so the context must hold
-# thinking + answer + prompt.
-AIME_GENERATION_PARAMETERS = {"thinking_budget": 16384}
+# ON_DEMAND_TASKS, so a change here applies to every AIME launch. Thinking budget 48000 (the
+# lighteval default 5000, and later 16384, cut the reasoning of thinking models on most hard
+# problems; at 48000 Olala high effort matches its reported AIME 2025 score and the reasoning
+# is almost never truncated). The answer budget is 16000 in the task configs, so the context
+# must hold thinking + answer + prompt: 48000 + 16000 + the longest AIME prompt (about 1200
+# tokens) fit in 65536. Any larger budget would make lighteval cut the start of the prompt.
+AIME_GENERATION_PARAMETERS = {"thinking_budget": 48000}
 AIME_LAUNCH_SETTINGS = dict(
-    max_model_length=49152,
+    max_model_length=65536,
     max_samples=1000,
     additional_model_args=generation_parameters_arg(AIME_GENERATION_PARAMETERS),
 )
