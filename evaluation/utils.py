@@ -624,6 +624,15 @@ def get_training_tokens_and_model_size(file_path):
         match = re.search(r"Olmo-3\.?[0-9]*-([0-9.]+)B", str(file_path))
         model_size = int(match.group(1))
         tokens = 6000
+    elif "gemma-2-9b" in str(file_path):
+        model_size = 9
+        tokens = 8000
+    elif "Olala-v1.0-mini-7A1B" in str(file_path):
+        model_size = 7.0
+        tokens = 12800
+    elif "Bielik-11B" in str(file_path):
+        model_size = 11.0
+        tokens = 7000
     elif (
         ("luciol" in str(file_path).lower())
         or ("llama1b" in str(file_path).lower())
