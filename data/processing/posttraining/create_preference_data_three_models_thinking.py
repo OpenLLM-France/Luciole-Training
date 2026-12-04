@@ -17,7 +17,7 @@ from datatrove.pipeline.filters import LanguageFilter, LambdaFilter
 from transformers import AutoTokenizer
 
 
-_DATA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
+_DATA_DIR = pathlib.Path(__name__).resolve().parent.parent.parent
 
 THINK_PREFIX = "D'accord,"
 
