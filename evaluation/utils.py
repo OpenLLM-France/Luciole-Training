@@ -196,7 +196,8 @@ task_group_mapping = {
         # ("leaderboard|gsm8k|5", "em_with_normalize_gold&normalize_pred"),
         ("lighteval|gsm8k|0", "extractive_match"),
         ("lighteval|gsm_plus|0", "extractive_match"),
-        # ("lighteval|aime25|0", "pass@k_with_k&n"),
+        # ("lighteval|aime25-5|0", "pass@k_with_k&n"),
+        # ("community|aime25-5-fr|0", "pass@k_with_k&n"),
         ("extended|lcb:codegeneration|0", "codegen_pass@1:16"),
         ("extended|ifeval|0", "prompt_level_loose_acc"),
         ("community|ifeval-fr|0", "prompt_level_loose_acc"),
@@ -282,8 +283,8 @@ task_group_mapping = {
             "lighteval|mgsm-rev2:fr|8",
             "em_with_type_exact_match&normalize_gold&normalize_pred",
         ),
-        ("lighteval|aime25|0", "pass@k_with_k&n"),
-        ("community|aime25-fr|0", "pass@k_with_k&n"),
+        ("lighteval|aime25-5|0", "pass@k_with_k&n"),
+        ("community|aime25-5-fr|0", "pass@k_with_k&n"),
         ("community|mathalea_generative_frprompt:_average|0", "mathalea_pass@1"),
         ("community|exo7_generative|0", "f1"),
         ("extended|lcb:codegeneration|0", "codegen_pass@1:16"),
@@ -291,6 +292,11 @@ task_group_mapping = {
     "aime": [
         ("lighteval|aime25|0", "pass@k_with_k&n"),
         ("community|aime25-fr|0", "pass@k_with_k&n"),
+        (
+            "lighteval|aime25-5|0",
+            "pass@k_with_k&n",
+        ),  # pass@1 averaged over 5 samples (T=0.8), then the older greedy and G-Pass@16 runs
+        ("community|aime25-5-fr|0", "pass@k_with_k&n"),
         ("lighteval|aime25_gpassk|0", "mmath_g-pass@16"),
         ("lighteval|aime25_gpassk|0", "math_g-pass@16_0.0"),
         ("lighteval|aime25_gpassk|0", "math_g-pass@16_0.25"),
@@ -618,6 +624,15 @@ def get_training_tokens_and_model_size(file_path):
         match = re.search(r"Olmo-3\.?[0-9]*-([0-9.]+)B", str(file_path))
         model_size = int(match.group(1))
         tokens = 6000
+    elif "gemma-2-9b" in str(file_path):
+        model_size = 9
+        tokens = 8000
+    elif "Olala-v1.0-mini-7A1B" in str(file_path):
+        model_size = 7.0
+        tokens = 12800
+    elif "Bielik-11B" in str(file_path):
+        model_size = 11.0
+        tokens = 7000
     elif (
         ("luciol" in str(file_path).lower())
         or ("llama1b" in str(file_path).lower())

@@ -31,7 +31,8 @@ checkpointing:
   save_optimizer: true
   
 policy:
-  model_name: "/lustre/fsn1/projects/rech/qgz/ufb61ek/sft_1B_hybrid_model-step_4996_nemo-rl-latest/"
+  # sft_1B_hybrid_v3 step_3188 (hybrid_models_phase2): the on-policy model of the xlam_1b_v3 tool pairs (JSON tool calls)
+  model_name: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/sft/luciole_1b/hybrid_models_phase2/sft_1B_hybrid_v3/huggingface_checkpoints/sft_1B_hybrid_v3-step_3188"
   tokenizer:
     name: ${policy.model_name} # use the same name as the model for the tokenizer
     chat_template: ${policy.model_name}/chat_template.jinja
@@ -118,7 +119,7 @@ policy:
 
     optimizer:
       optimizer: "adam"
-      lr: 3.0e-8 #4.0e-5
+      lr: 1.0e-6 # as dpo_luciole_1B_1.0.yaml
       min_lr: 0.0 #4.0e-5
       weight_decay: 0.1
       bf16: true
@@ -164,27 +165,33 @@ data:
   shuffle: true
   num_workers: 1
   add_generation_prompt: true
-  # https://huggingface.co/datasets/OpenLLM-France/tool_data/tree/0f49303b04f687e517592d47257813390298e672 (dpo splits in data/dpo/)
-  tool_data: "${oc.env:HF_HOME}/hub/datasets--OpenLLM-France--tool_data/snapshots/0f49303b04f687e517592d47257813390298e672/data"
-  # refs/pr/2: dpo_thinking subsets without the spurious leading <think></think>
+  # https://huggingface.co/datasets/OpenLLM-France/tool_data/tree/0683f9cddcb87f91f10c6ba7cc98bd0f77b7aa9e (dpo splits in data/dpo/xlam_1b_v3*)
+  tool_data: "${oc.env:HF_HOME}/hub/datasets--OpenLLM-France--tool_data/snapshots/0683f9cddcb87f91f10c6ba7cc98bd0f77b7aa9e/data"
+  # https://huggingface.co/datasets/OpenLLM-France/Luciole-PostTraining-Dataset-1.1 refs/pr/2 (= main + dpo_thinking/openmathinstruct-1
+  # without the spurious leading <think></think>); dpo_thinking/ and dpo_instruct/ (rejected = weaker model)
   luciole_data: "${oc.env:HF_HOME}/hub/datasets--OpenLLM-France--Luciole-PostTraining-Dataset-1.1/snapshots/502e9de4c5013f017c1ccb3fb75581ea378c81ce"
+  # https://huggingface.co/datasets/OpenLLM-France/RAG_DPO/tree/95067f429d2d3532873e93165172d682dc609269
+  # (dpo_1201_reformatted: 5576 train / 597 val pairs, = dpo_1201 with the prompt prepended to chosen and rejected)
+  rag_dpo_data: "${oc.env:HF_HOME}/hub/datasets--OpenLLM-France--RAG_DPO/snapshots/95067f429d2d3532873e93165172d682dc609269"
   train:
     dataset_name: openai_preference_v2
+    # null: every file has chosen/rejected as full conversations (context = chosen[:-1] == rejected[:-1])
     prompt_key: null
     data_path:
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_thinking/dolci_refiltered/flan_refiltered.jsonl"
+      # THINKING (dpo_thinking/)
+      - path: "${data.luciole_data}/dpo_thinking/dolci-flan/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_thinking/dolci_refiltered/sciriff_refiltered.jsonl"
+      - path: "${data.luciole_data}/dpo_thinking/dolci-sciriff/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_thinking/dolci_refiltered/dolci_instruct_python_algos_refiltered.jsonl"
+      - path: "${data.luciole_data}/dpo_thinking/dolci-python-algorithms/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_thinking/dolci_refiltered/chat_persona_if_refiltered.jsonl"
+      - path: "${data.luciole_data}/dpo_thinking/dolci-think-dpo-persona-precise-if/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_thinking/dolci_refiltered/chat_precise_if_refiltered.jsonl"
+      - path: "${data.luciole_data}/dpo_thinking/dolci-think-dpo-precise-if/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/nemotron-instruction-following-chat-v1/*.jsonl"
@@ -193,70 +200,94 @@ data:
       - path: "${data.luciole_data}/dpo_thinking/opencodereasoning/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_thinking/luciole_refiltered/nemotron_code_refiltered.jsonl"
+      - path: "${data.luciole_data}/dpo_thinking/nemotron-code/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/nemotron-stem/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_thinking/luciole_refiltered/pleias_rag_refiltered.jsonl"
+      - path: "${data.luciole_data}/dpo_thinking/openmathinstruct-1/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_thinking/luciole_refiltered/open_math_reasoning_filtered_delta.jsonl"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: true}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/nemotron_CHAT_all_weaker/filtered_data/valid_pairs_nothink/data/*.jsonl.gz"
+
+      # NON-THINKING (dpo_instruct/, rejected = weaker model)
+      - path: "${data.luciole_data}/dpo_instruct/nemotron-instruction-following-chat-v1/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/nemotron_CHAT_all_take2_weaker/filtered_data/valid_pairs_nothink/data/*.jsonl.gz"
-        weight: 0.7
-        chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/nemotron_math_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/nemotron-math/*.jsonl"
         weight: 0.62
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/nemotron_code_all_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/nemotron-code/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/nemotron_science_all_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/nemotron-stem/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/dolci_flan_temp0_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/dolci-flan/*.jsonl"
         weight: 0.38
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/smol_instruct_rewrite_all_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/smol-instruct-rewrite/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/smol_rewrite_all_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/smolrewrite/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/smol_summarize_all_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/smolsummarize/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/pleais_rag_citation_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/dolci-instruct-dpo-precise-if/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/dolci_instruct_precise_IF_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/dolci-instruct-dpo-persona-precise-if/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/dolci_persona_precise_IF_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/dolci-sciriff/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/dolci_sciriff_all_weaker/filtered_data/valid_pairs/*.jsonl.gz"
-        weight: 0.7
-        chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/dolci_python_algorithms_weaker/filtered_data/valid_pairs/*.jsonl.gz"
+      - path: "${data.luciole_data}/dpo_instruct/dolci-python-algorithms/*.jsonl"
         weight: 0.05
         chat_template_kwargs: {enable_thinking: false}
-      - path: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/data/dpo_data/nemotron_safety_v4/safety_train.jsonl"
+      # SAFETY (non-thinking)
+      - path: "${data.luciole_data}/dpo_instruct/nemotron-safety/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
 
-      # Tool datasets
-      - path: "${data.tool_data}/dpo/xlam/*.parquet"
+      # RAG (non-thinking, no <think> in the data)
+      - path: "${data.rag_dpo_data}/dpo_1201_reformatted/train-*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+
+      # TOOL
+      # use_tools: true passes the `tools` column to the chat template
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy/*.parquet"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: false}
         use_tools: true
-      - path: "${data.tool_data}/dpo/xlam_thinking/*.parquet"
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy_thinking/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong_thinking/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_thinking/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong_thinking/*.parquet"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
         use_tools: true

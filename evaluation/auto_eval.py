@@ -218,6 +218,49 @@ def launch_conversion(
     return job_id
 
 
+def generation_parameters_arg(params):
+    """Render a dict as the lighteval model arg ``generation_parameters={key:value,...}``."""
+    return (
+        "generation_parameters={"
+        + ",".join(f"{k}:{v}" for k, v in params.items())
+        + "}"
+    )
+
+
+# Launch settings of the AIME tasks (aime, aime_fr). They are shared with the AIME variants of
+# ON_DEMAND_TASKS, so a change here applies to every AIME launch. Thinking budget 48000 (the
+# lighteval default 5000, and later 16384, cut the reasoning of thinking models on most hard
+# problems; at 48000 Olala high effort matches its reported AIME 2025 score and the reasoning
+# is almost never truncated). The answer budget is 16000 in the task configs, so the context
+# must hold thinking + answer + prompt: 48000 + 16000 + the longest AIME prompt (about 1200
+# tokens) fit in 65536. Any larger budget would make lighteval cut the start of the prompt.
+AIME_GENERATION_PARAMETERS = {"thinking_budget": 48000}
+AIME_LAUNCH_SETTINGS = dict(
+    max_model_length=65536,
+    max_samples=1000,
+    additional_model_args=generation_parameters_arg(AIME_GENERATION_PARAMETERS),
+)
+# AIME pass@1 averaged over 5 samples (aime_5: aime25-5 + aime25-5-fr), the AIME of the finetune
+# suite: the AIME settings plus sampling, since n > 1 requires temperature > 0 (the task configs
+# keep greedy defaults). T=0.8, top_p=0.9, top_k=40 gave the best AIME scores for both Luciole
+# and Olala (the setting of the Olala report).
+AIME_5_LAUNCH_SETTINGS = dict(
+    AIME_LAUNCH_SETTINGS,
+    additional_model_args=generation_parameters_arg(
+        {**AIME_GENERATION_PARAMETERS, "temperature": 0.8, "top_p": 0.9, "top_k": 40}
+    ),
+)
+
+# Tasks with their own launch settings when launched by name (--eval_type <name>), instead of
+# the generic ones of a bare tasks/<name>.txt launch. aime/aime_fr (greedy, 1 sample) are no
+# longer in the finetune suite, which runs aime_5 instead.
+ON_DEMAND_TASKS = {
+    "aime": AIME_LAUNCH_SETTINGS,
+    "aime_fr": AIME_LAUNCH_SETTINGS,
+    "aime_5": AIME_5_LAUNCH_SETTINGS,
+}
+
+
 def launch_evaluation(
     experiment_path,
     multiple_of=1,
@@ -232,6 +275,7 @@ def launch_evaluation(
     last_checkpoint_only=False,
     dry_run=False,
     conda_env="eval-env",
+    gpus=None,
 ):
     import evaluate_experiment
 
@@ -254,7 +298,8 @@ def launch_evaluation(
         else:
             model_size = 8
 
-    gpus = 1 if model_size <= 32 else (4 if model_size > 60 else 2)
+    if gpus is None:  # not forced with --gpus: guess from the model size
+        gpus = 1 if model_size <= 32 else (4 if model_size > 60 else 2)
 
     if eval_type in ["pretrain", "context_extension"]:
         COMMANDS += [
@@ -328,42 +373,42 @@ def launch_evaluation(
                     task_to_evaluate=f"tasks/{task}.txt",
                     multiple_of=multiple_of,
                     command=command,
-                    # Raised thinking budget (16384 vs the lighteval default 5000): AIME
-                    # reasoning was truncated at 5000 for the large majority of samples. The
-                    # answer budget is 16000 in the aime25 / aime25-fr task configs, so the
-                    # context must hold thinking + answer + prompt; bump max_model_length.
-                    max_model_length=49152,
-                    additional_model_args="generation_parameters={thinking_budget:16384}",
-                    max_samples=1000,
                     gpus=gpus,
+                    # AIME 2025 EN + FR, pass@1 over 5 samples at T=0.8 (thinking budget,
+                    # context, sampling: see AIME_5_LAUNCH_SETTINGS). Greedy aime / aime_fr
+                    # can still be launched by name (ON_DEMAND_TASKS).
+                    **AIME_5_LAUNCH_SETTINGS,
                 )
-                for task in ["aime", "aime_fr"]
+                for task in ["aime_5"]
             ]
             + [
                 dict(
                     task_to_evaluate=f"tasks/{task}.txt",
                     multiple_of=multiple_of,
                     command=command,
-                    max_model_length=65536,
-                    # Raised thinking budget (16384 vs the default 5000): GPQA/LCB reasoning
-                    # was truncated at 5000 for 70 to 92 percent of samples. The 65536 context
-                    # already holds 16384 thinking + the 32768 answer budget + the prompt.
-                    additional_model_args="generation_parameters={thinking_budget:16384}",
+                    # Thinking budget 48000 (the default 5000 cut the reasoning of thinking models
+                    # on 70 to 85 percent of GPQA/LCB samples, and 16384 still cuts it on hard
+                    # problems, as on AIME). The context holds 48000 thinking + the 32768 answer
+                    # budget of these tasks + the longest prompt (about 2800 tokens): 98304.
+                    max_model_length=98304,
+                    additional_model_args="generation_parameters={thinking_budget:48000}",
                     max_samples=1000,
                     gpus=gpus,
                 )
                 for task in ["live_code_bench", "gpqa", "gpqa-fr"]
             ]
             + [
-                # Presupposition (PCBench/FalseQA/RedTeaching) split into its own command so the
-                # raised thinking budget (16384) applies only here, not to the finetune tasks it
-                # used to share a command with. PCBench answer budget is 8192 in its task config.
+                # Presupposition (PCBench/FalseQA/RedTeaching) in its own command so that its
+                # raised thinking budget applies only here. Thinking budget 32768 (PCBench
+                # reasoning was cut at 5000 for 59 percent of samples); the context holds it +
+                # the largest answer budget of these tasks (8192, PCBench) + the longest prompt
+                # (about 2700 tokens): 49152.
                 dict(
                     task_to_evaluate="tasks/presupposition.txt",
                     multiple_of=multiple_of,
                     command=command,
-                    max_model_length=32768,
-                    additional_model_args="generation_parameters={thinking_budget:16384}",
+                    max_model_length=49152,
+                    additional_model_args="generation_parameters={thinking_budget:32768}",
                     max_samples=1000,
                     gpus=gpus,
                 )
@@ -446,6 +491,18 @@ def launch_evaluation(
             for length in lengths
         ]
 
+    # A task with its own launch settings, launched by name (see ON_DEMAND_TASKS).
+    if not COMMANDS and eval_type in ON_DEMAND_TASKS:
+        COMMANDS.append(
+            dict(
+                task_to_evaluate=f"tasks/{eval_type}.txt",
+                multiple_of=multiple_of,
+                command=command,
+                gpus=gpus,
+                **ON_DEMAND_TASKS[eval_type],
+            )
+        )
+
     if not COMMANDS and os.path.isfile(
         Path(__file__).parent / "tasks" / f"{eval_type}.txt"
     ):
@@ -486,14 +543,16 @@ def launch_evaluation(
 
     for command in COMMANDS:
         cmd = dict(command)
-        # A command may carry its own additional_model_args (e.g. a per-benchmark
-        # generation_parameters={thinking_budget:...}); append it after the global ones.
+        # A command may carry its own additional_model_args (launch defaults, e.g. a
+        # per-benchmark generation_parameters={thinking_budget:...}). The global
+        # --additional_model_args are appended after them so that they take precedence:
         # lighteval merges repeated dicts (generation_parameters, chat_template_kwargs,
-        # engine_kwargs), so a global generation_parameters={temperature:...} is kept and only
-        # the keys given again here (later wins) are overridden.
+        # engine_kwargs) and later keys win, so e.g. a global
+        # generation_parameters={temperature:0.1} overrides only the temperature and keeps
+        # the command's other keys (thinking_budget, ...).
         per_command_model_args = cmd.pop("additional_model_args", None)
         merged_model_args = (
-            ",".join(a for a in (additional_model_args, per_command_model_args) if a)
+            ",".join(a for a in (per_command_model_args, additional_model_args) if a)
             or None
         )
         job_id = evaluate_experiment.launch_evaluation(
@@ -654,7 +713,9 @@ if __name__ == "__main__":
         default="pretrain",
         help=(
             "Type of evaluation to perform: one of 'pretrain', 'finetune', 'ruler', "
-            "'ruler_<length>' (e.g. 'ruler_4096'), 'context_extension'. "
+            "'ruler_<length>' (e.g. 'ruler_4096'), 'context_extension', or the name of a "
+            "task file of tasks/ to launch it alone (e.g. 'aime_5': tasks listed in "
+            "ON_DEMAND_TASKS get their own launch settings, others generic ones). "
             "Append '/<filter>' to launch only the tasks whose file name matches the "
             "<filter> regex, e.g. 'finetune/safety' (safety.txt + safety_fr.txt) or "
             "'finetune/safety_fr' (safety_fr.txt only)."
@@ -724,6 +785,13 @@ if __name__ == "__main__":
         type=str,
         default="eval-env",
         help="Conda environment activated in the eval and plot SLURM jobs (default: eval-env).",
+    )
+    parser.add_argument(
+        "--gpus",
+        type=int,
+        default=None,
+        help="Number of GPUs of each evaluation job (default: guessed from the model size "
+        "found in the experiment path). RULER jobs keep their own per-length setting.",
     )
     parser.add_argument(
         "--is_nemo_rl", action="store_true", help="Convert Nemo-RL ckpts."
@@ -804,6 +872,7 @@ if __name__ == "__main__":
         last_checkpoint_only=args.last_checkpoint_only,
         dry_run=args.dry_run,
         conda_env=args.conda_env,
+        gpus=args.gpus,
     )
 
     if not args.hf_model:
