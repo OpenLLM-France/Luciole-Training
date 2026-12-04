@@ -148,10 +148,10 @@ policy:
       start_weight_decay: ${policy.megatron_cfg.optimizer.weight_decay}
       end_weight_decay: ${policy.megatron_cfg.optimizer.weight_decay}
       weight_decay_incr_style: "constant"
-      lr_decay_iters: 3977 # 1 epoch = floor(509,130 pairs / 128) (drop_last); lr reaches min_lr at the last step
+      lr_decay_iters: 2395 # 1 epoch = floor(306,672 pairs / 128) (drop_last); lr reaches min_lr at the last step
       lr_decay_style: "linear"
       lr_warmup_init: 0.00000001
-      lr_warmup_iters: 398 # 10% of lr_decay_iters
+      lr_warmup_iters: 240 # 10% of lr_decay_iters
 
     distributed_data_parallel_config:
       grad_reduce_in_fp32: true
@@ -182,180 +182,184 @@ data:
     dataset_name: openai_preference_v2
     # null: every file has chosen/rejected as full conversations (context = chosen[:-1] == rejected[:-1])
     prompt_key: null
+    # weights = base weight (1.0; dpo_instruct/dolci-python-algorithms 0.05) x group factor (capped at 1), with the group
+    # factors chosen for ~306,754 pairs (as the original mix, commit 8e4fcc77), thinking:non-thinking = 1:2, 30% French:
+    #   EN thinking x0.631, EN non-thinking x0.464, FR thinking x0.431, FR non-thinking x0.434
+    #   -> 306,672 pairs: EN-T 71,604, EN-N 143,011, FR-T 30,640, FR-N 61,417
     data_path:
       # THINKING (dpo_thinking/)
       - path: "${data.luciole_data}/dpo_thinking/dolci-flan/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/dolci-sciriff/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/dolci-python-algorithms/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/dolci-think-dpo-persona-precise-if/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/dolci-think-dpo-precise-if/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/nemotron-instruction-following-chat-v1/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/opencodereasoning/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/nemotron-code/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/nemotron-stem/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/pleias-rag/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/openmathinstruct-1/*.jsonl"
-        weight: 1.0
+        weight: 0.631
         chat_template_kwargs: {enable_thinking: true}
 
       # NON-THINKING (dpo_instruct/, rejected = weaker model)
       - path: "${data.luciole_data}/dpo_instruct/nemotron-instruction-following-chat-v1/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/nemotron-math/*.jsonl"
-        weight: 0.62
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/nemotron-code/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/nemotron-stem/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-flan/*.jsonl"
-        weight: 0.38
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/smol-instruct-rewrite/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/smolrewrite/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/smolsummarize/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/pleias-rag/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-instruct-dpo-precise-if/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-instruct-dpo-persona-precise-if/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-sciriff/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-python-algorithms/*.jsonl"
-        weight: 0.05
+        weight: 0.0232
         chat_template_kwargs: {enable_thinking: false}
       # SAFETY (non-thinking)
       - path: "${data.luciole_data}/dpo_instruct/nemotron-safety/*.jsonl"
-        weight: 0.7
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
 
       # RAG (non-thinking, no <think> in the data)
       - path: "${data.rag_dpo_data}/dpo_1201_reformatted/train-*.parquet"
-        weight: 1.0
+        weight: 0.464
         chat_template_kwargs: {enable_thinking: false}
 
       # FRENCH (Luciole-Phase2-Hybrid-DPO, rejected = Qwen3.5-4B)
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_allenai_qasc_science/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_flan_chat/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_leet_code/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_llama_nemotron_science/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_numina_math/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_slimorca_chat/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_stage1_mmlu_chat/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/non_thinking_luth_aya_chat/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.434
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_luth_croissant_chat/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.434
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_luth_nemotron_code/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.434
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_luth_nemotron_science/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.434
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_luth_scholar_math/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.434
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_luth_scholar_science/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.434
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_reasonxl_stage1_slimorca_chat/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.434
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_reasonxl_stage2_general_flan/qwen3.5_4B_sampling/*.parquet"
-        weight: 1.0
+        weight: 0.434
         chat_template_kwargs: {enable_thinking: false}
       # FRENCH SAFETY (thinking)
       - path: "${data.phase2_dpo_data}/thinking_safety/comparia/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_safety/nemotron/*.parquet"
-        weight: 1.0
+        weight: 0.431
         chat_template_kwargs: {enable_thinking: true}
 
-      # TOOL (removed)
-#      # use_tools: true passes the `tools` column to the chat template
-#      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy/*.parquet"
-#        weight: 1.0
-#        chat_template_kwargs: {enable_thinking: false}
-#        use_tools: true
-#      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong/*.parquet"
-#        weight: 1.0
-#        chat_template_kwargs: {enable_thinking: false}
-#        use_tools: true
-#      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection/*.parquet"
-#        weight: 1.0
-#        chat_template_kwargs: {enable_thinking: false}
-#        use_tools: true
-#      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong/*.parquet"
-#        weight: 1.0
-#        chat_template_kwargs: {enable_thinking: false}
-#        use_tools: true
-#      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy_thinking/*.parquet"
-#        weight: 1.0
-#        chat_template_kwargs: {enable_thinking: true}
-#        use_tools: true
-#      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong_thinking/*.parquet"
-#        weight: 1.0
-#        chat_template_kwargs: {enable_thinking: true}
-#        use_tools: true
-#      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_thinking/*.parquet"
-#        weight: 1.0
-#        chat_template_kwargs: {enable_thinking: true}
-#        use_tools: true
-#      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong_thinking/*.parquet"
-#        weight: 1.0
-#        chat_template_kwargs: {enable_thinking: true}
-#        use_tools: true
+      # TOOL
+      # use_tools: true passes the `tools` column to the chat template
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy/*.parquet"
+        weight: 0.464
+        chat_template_kwargs: {enable_thinking: false}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong/*.parquet"
+        weight: 0.464
+        chat_template_kwargs: {enable_thinking: false}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection/*.parquet"
+        weight: 0.464
+        chat_template_kwargs: {enable_thinking: false}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong/*.parquet"
+        weight: 0.464
+        chat_template_kwargs: {enable_thinking: false}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy_thinking/*.parquet"
+        weight: 0.631
+        chat_template_kwargs: {enable_thinking: true}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong_thinking/*.parquet"
+        weight: 0.631
+        chat_template_kwargs: {enable_thinking: true}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_thinking/*.parquet"
+        weight: 0.631
+        chat_template_kwargs: {enable_thinking: true}
+        use_tools: true
+      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong_thinking/*.parquet"
+        weight: 0.631
+        chat_template_kwargs: {enable_thinking: true}
+        use_tools: true
 
 logger:
   log_dir: "${oc.env:EXPERIMENT_PATH}/logs"  # Base directory for all logs
