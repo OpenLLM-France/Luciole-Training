@@ -31,8 +31,8 @@ checkpointing:
   save_optimizer: true
   
 policy:
-  # sft_1B_hybrid_v3 step_3188 (hybrid_models_phase2): the on-policy model of the xlam_1b_v3 tool pairs (JSON tool calls)
-  model_name: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/sft/luciole_1b/hybrid_models_phase2/sft_1B_hybrid_v3/huggingface_checkpoints/sft_1B_hybrid_v3-step_3188"
+  # sft_1B_hybrid_reasonxl_filtered step_3168 (hybrid_models_phase2, last step); same chat template and tokenizer as sft_1B_hybrid_v3
+  model_name: "/lustre/fsn1/projects/rech/qgz/commun/OpenLLM-BPI-output/sft/luciole_1b/hybrid_models_phase2/sft_1B_hybrid_reasonxl_filtered/huggingface_checkpoints/sft_1B_hybrid_reasonxl_filtered-step_3168"
   tokenizer:
     name: ${policy.model_name} # use the same name as the model for the tokenizer
     chat_template: ${policy.model_name}/chat_template.jinja
@@ -148,10 +148,10 @@ policy:
       start_weight_decay: ${policy.megatron_cfg.optimizer.weight_decay}
       end_weight_decay: ${policy.megatron_cfg.optimizer.weight_decay}
       weight_decay_incr_style: "constant"
-      lr_decay_iters: 2399 #THIS WILL CHANGE
+      lr_decay_iters: 3687 # 1 epoch = floor(471,965 pairs / 128) (drop_last); lr reaches min_lr at the last step
       lr_decay_style: "linear"
       lr_warmup_init: 0.00000001
-      lr_warmup_iters: 240 #THIS WILL CHANGE
+      lr_warmup_iters: 369 # 10% of lr_decay_iters
 
     distributed_data_parallel_config:
       grad_reduce_in_fp32: true
@@ -321,40 +321,40 @@ data:
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
 
-      # TOOL
-      # use_tools: true passes the `tools` column to the chat template
-      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy/*.parquet"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: false}
-        use_tools: true
-      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong/*.parquet"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: false}
-        use_tools: true
-      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection/*.parquet"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: false}
-        use_tools: true
-      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong/*.parquet"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: false}
-        use_tools: true
-      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy_thinking/*.parquet"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: true}
-        use_tools: true
-      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong_thinking/*.parquet"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: true}
-        use_tools: true
-      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_thinking/*.parquet"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: true}
-        use_tools: true
-      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong_thinking/*.parquet"
-        weight: 1.0
-        chat_template_kwargs: {enable_thinking: true}
-        use_tools: true
+      # TOOL (removed)
+#      # use_tools: true passes the `tools` column to the chat template
+#      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy/*.parquet"
+#        weight: 1.0
+#        chat_template_kwargs: {enable_thinking: false}
+#        use_tools: true
+#      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong/*.parquet"
+#        weight: 1.0
+#        chat_template_kwargs: {enable_thinking: false}
+#        use_tools: true
+#      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection/*.parquet"
+#        weight: 1.0
+#        chat_template_kwargs: {enable_thinking: false}
+#        use_tools: true
+#      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong/*.parquet"
+#        weight: 1.0
+#        chat_template_kwargs: {enable_thinking: false}
+#        use_tools: true
+#      - path: "${data.tool_data}/dpo/xlam_1b_v3_onpolicy_thinking/*.parquet"
+#        weight: 1.0
+#        chat_template_kwargs: {enable_thinking: true}
+#        use_tools: true
+#      - path: "${data.tool_data}/dpo/xlam_1b_v3_allwrong_thinking/*.parquet"
+#        weight: 1.0
+#        chat_template_kwargs: {enable_thinking: true}
+#        use_tools: true
+#      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_thinking/*.parquet"
+#        weight: 1.0
+#        chat_template_kwargs: {enable_thinking: true}
+#        use_tools: true
+#      - path: "${data.tool_data}/dpo/xlam_1b_v3_selfcorrection_allwrong_thinking/*.parquet"
+#        weight: 1.0
+#        chat_template_kwargs: {enable_thinking: true}
+#        use_tools: true
 
 logger:
   log_dir: "${oc.env:EXPERIMENT_PATH}/logs"  # Base directory for all logs
