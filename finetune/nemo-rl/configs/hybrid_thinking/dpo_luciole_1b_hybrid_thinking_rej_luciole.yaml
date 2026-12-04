@@ -210,6 +210,9 @@ data:
       - path: "${data.luciole_data}/dpo_thinking/nemotron-stem/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.luciole_data}/dpo_thinking/pleias-rag/*.jsonl"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/openmathinstruct-1/*.jsonl"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
@@ -237,6 +240,9 @@ data:
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/smolsummarize/*.jsonl"
+        weight: 0.7
+        chat_template_kwargs: {enable_thinking: false}
+      - path: "${data.luciole_data}/dpo_instruct/pleias-rag/*.jsonl"
         weight: 0.7
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-instruct-dpo-precise-if/*.jsonl"
