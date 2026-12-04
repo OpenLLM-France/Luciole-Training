@@ -173,6 +173,10 @@ data:
   # https://huggingface.co/datasets/OpenLLM-France/RAG_DPO/tree/95067f429d2d3532873e93165172d682dc609269
   # (dpo_1201_reformatted: 5576 train / 597 val pairs, = dpo_1201 with the prompt prepended to chosen and rejected)
   rag_dpo_data: "${oc.env:HF_HOME}/hub/datasets--OpenLLM-France--RAG_DPO/snapshots/95067f429d2d3532873e93165172d682dc609269"
+  # https://huggingface.co/datasets/OpenLLM-France/Luciole-Phase2-Hybrid-DPO/tree/0559cf8e0f62c4dc3a34737a8a6656617f490b05 (private, French)
+  # only the luciole_sampling splits: chosen = Qwen3.6-35B, rejected = Luciole (on-policy);
+  # thinking_safety (comparia, nemotron): rejected = mostly qwen3.5-9b-uncensored (no Luciole-only split)
+  phase2_dpo_data: "${oc.env:HF_HOME}/hub/datasets--OpenLLM-France--Luciole-Phase2-Hybrid-DPO/snapshots/0559cf8e0f62c4dc3a34737a8a6656617f490b05/data"
   train:
     dataset_name: openai_preference_v2
     # null: every file has chosen/rejected as full conversations (context = chosen[:-1] == rejected[:-1])
@@ -256,6 +260,60 @@ data:
       - path: "${data.rag_dpo_data}/dpo_1201_reformatted/train-*.parquet"
         weight: 1.0
         chat_template_kwargs: {enable_thinking: false}
+
+      # FRENCH (Luciole-Phase2-Hybrid-DPO, rejected = Luciole)
+      - path: "${data.phase2_dpo_data}/thinking_reasonxl_allenai_qasc_science/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.phase2_dpo_data}/thinking_reasonxl_flan_chat/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.phase2_dpo_data}/thinking_reasonxl_leet_code/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.phase2_dpo_data}/thinking_reasonxl_llama_nemotron_science/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.phase2_dpo_data}/thinking_reasonxl_numina_math/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.phase2_dpo_data}/thinking_reasonxl_slimorca_chat/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.phase2_dpo_data}/thinking_reasonxl_stage1_mmlu_chat/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.phase2_dpo_data}/non_thinking_luth_aya_chat/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+      - path: "${data.phase2_dpo_data}/non_thinking_luth_croissant_chat/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+      - path: "${data.phase2_dpo_data}/non_thinking_luth_nemotron_code/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+      - path: "${data.phase2_dpo_data}/non_thinking_luth_nemotron_science/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+      - path: "${data.phase2_dpo_data}/non_thinking_luth_scholar_math/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+      - path: "${data.phase2_dpo_data}/non_thinking_luth_scholar_science/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+      - path: "${data.phase2_dpo_data}/non_thinking_reasonxl_stage1_slimorca_chat/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+      - path: "${data.phase2_dpo_data}/non_thinking_reasonxl_stage2_general_flan/luciole_sampling/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: false}
+      # FRENCH SAFETY (thinking)
+      - path: "${data.phase2_dpo_data}/thinking_safety/comparia/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
+      - path: "${data.phase2_dpo_data}/thinking_safety/nemotron/*.parquet"
+        weight: 1.0
+        chat_template_kwargs: {enable_thinking: true}
 
       # TOOL
       # use_tools: true passes the `tools` column to the chat template
