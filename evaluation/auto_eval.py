@@ -363,7 +363,7 @@ def launch_evaluation(
                     "math_fr",
                     "fr_generative",
                     "fr_math",
-                    "rag2",
+                    "rag3_generic",
                     "bbh",
                     # "presupposition" moved to its own command below (raised thinking budget)
                 ]
