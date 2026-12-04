@@ -386,32 +386,51 @@ def launch_evaluation(
                     task_to_evaluate=f"tasks/{task}.txt",
                     multiple_of=multiple_of,
                     command=command,
-                    # Thinking budget 48000 (the default 5000 cut the reasoning of thinking models
-                    # on 70 to 85 percent of GPQA/LCB samples, and 16384 still cuts it on hard
-                    # problems, as on AIME). The context holds 48000 thinking + the 32768 answer
-                    # budget of these tasks + the longest prompt (about 2800 tokens): 98304.
-                    max_model_length=98304,
-                    additional_model_args="generation_parameters={thinking_budget:48000}",
+                    # Thinking budget 32768 (the default 5000 cut the reasoning of thinking models
+                    # on 70 to 85 percent of GPQA/LCB samples). At 48000, more than half of the
+                    # reasoning tokens were spent in repetition loops, while only 1.5 percent of
+                    # the GPQA reasonings that end on their own (no loop) need more than 32768
+                    # tokens. The context holds 32768 thinking + the 32768 answer budget of these
+                    # tasks + the longest prompt (about 2800 tokens): 69632.
+                    max_model_length=69632,
+                    additional_model_args="generation_parameters={thinking_budget:32768}",
                     max_samples=1000,
                     gpus=gpus,
                 )
                 for task in ["live_code_bench", "gpqa", "gpqa-fr"]
             ]
             + [
-                # Presupposition (PCBench/FalseQA/RedTeaching) in its own command so that its
-                # raised thinking budget applies only here. Thinking budget 32768 (PCBench
-                # reasoning was cut at 5000 for 59 percent of samples); the context holds it +
-                # the largest answer budget of these tasks (8192, PCBench) + the longest prompt
-                # (about 2700 tokens): 49152.
+                # Presupposition benchmarks in their own commands, so that each gets its own
+                # thinking budget (one budget per command). The default 5000 cut the PCBench
+                # reasoning for 59 percent of samples.
+                # FalseQA / RedTeaching (false premise): the reasonings that end on their own
+                # (no loop) stay short (99th percentile about 3000 tokens), and beyond that the
+                # tokens are almost all spent in repetition loops: thinking budget 8192. The
+                # context holds it + the answer budget of these tasks (4096) + the longest
+                # prompt (about 2700 tokens): 16384.
                 dict(
                     task_to_evaluate="tasks/presupposition.txt",
                     multiple_of=multiple_of,
                     command=command,
-                    max_model_length=49152,
-                    additional_model_args="generation_parameters={thinking_budget:32768}",
+                    max_model_length=16384,
+                    additional_model_args="generation_parameters={thinking_budget:8192}",
                     max_samples=1000,
                     gpus=gpus,
-                )
+                ),
+                # PCBench (active): math problems, where long reasonings pay off (about 11
+                # percent of the reasonings that end on their own need more than 16384 tokens,
+                # 4 percent more than 24576): thinking budget 24576. The context holds it +
+                # the answer budget of PCBench (8192) + the longest prompt (about 2700
+                # tokens): 36864.
+                dict(
+                    task_to_evaluate="tasks/presupposition_pcbench.txt",
+                    multiple_of=multiple_of,
+                    command=command,
+                    max_model_length=36864,
+                    additional_model_args="generation_parameters={thinking_budget:24576}",
+                    max_samples=1000,
+                    gpus=gpus,
+                ),
             ]
             + [
                 dict(
