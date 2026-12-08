@@ -1,7 +1,7 @@
 # DPO Algorithm Configuration
 dpo:
   max_num_epochs: 1
-  max_num_steps: 2526 # = 1 epoch = floor(323,437 pairs / 128) (drop_last), = lr_decay_iters
+  max_num_steps: 2395 # = 1 epoch = floor(306,640 pairs / 128) (drop_last), = lr_decay_iters
   val_period: 25
   val_batches: 8
   val_global_batch_size: 8
@@ -148,7 +148,7 @@ policy:
       start_weight_decay: ${policy.megatron_cfg.optimizer.weight_decay}
       end_weight_decay: ${policy.megatron_cfg.optimizer.weight_decay}
       weight_decay_incr_style: "constant"
-      lr_decay_iters: 2526 # 1 epoch = floor(323,437 pairs / 128) (drop_last); lr reaches min_lr at the last step
+      lr_decay_iters: 2395 # 1 epoch = floor(306,640 pairs / 128) (drop_last); lr reaches min_lr at the last step
       lr_decay_style: "linear"
       lr_warmup_init: 0.00000001
       lr_warmup_iters: 240 # 10% of lr_decay_iters
@@ -183,9 +183,9 @@ data:
     # null: every file has chosen/rejected as full conversations (context = chosen[:-1] == rejected[:-1])
     prompt_key: null
     # weights = base weight (1.0; dpo_instruct/dolci-python-algorithms 0.05) x group factor (capped at 1), with the group
-    # factors chosen for ~306,754 pairs (as the original mix, commit 8e4fcc77; no tool data), thinking:non-thinking = 1:2, 30% French:
-    #   EN thinking x0.801, EN non-thinking x0.488, FR thinking x0.58, FR non-thinking x0.412
-    #   -> 323,437 pairs: EN-T 72,153, EN-N 153,909, FR-T 31,159, FR-N 66,216
+    # factors chosen for the group totals of the previous mix (306,592 pairs, 2395 steps; no tool data), thinking:non-thinking = 1:2, 30% French:
+    #   EN thinking x0.794, EN non-thinking x0.447, FR thinking x0.568, FR non-thinking x0.374
+    #   -> 306,640 pairs: EN-T 71,602, EN-N 143,157, FR-T 30,696, FR-N 61,185
     #   (fixed weights: MATH 1 (whole files), RAG_DPO and French thinking_safety 1 (whole files), pleias-rag 0.336 (RAG ~14.8k pairs); RAG_DPO pairs are split en/fr by the `lang` column, French counted in FR)
     data_path:
       # ===== MATH (33.5k pairs per epoch) =====
@@ -209,64 +209,64 @@ data:
         weight: 1.0
         chat_template_kwargs: {enable_thinking: false}
 
-      # ===== CODE (35.5k pairs per epoch) =====
-      # English thinking (dpo_thinking/): 7.0k
+      # ===== CODE (33.1k pairs per epoch) =====
+      # English thinking (dpo_thinking/): 6.9k
       - path: "${data.luciole_data}/dpo_thinking/dolci-python-algorithms/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/opencodereasoning/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/nemotron-code/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
-      # English non-thinking (dpo_instruct/, rejected = weaker model): 19.2k
+      # English non-thinking (dpo_instruct/, rejected = weaker model): 17.6k
       - path: "${data.luciole_data}/dpo_instruct/nemotron-code/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-python-algorithms/*.jsonl"
-        weight: 0.0244
+        weight: 0.0224
         chat_template_kwargs: {enable_thinking: false}
-      # French thinking (Phase2-Hybrid-DPO, rejected = Luciole): 2.6k
+      # French thinking (Phase2-Hybrid-DPO, rejected = Luciole): 2.5k
       - path: "${data.phase2_dpo_data}/thinking_luth_nemotron_code/luciole_sampling/*.parquet"
-        weight: 0.58
+        weight: 0.568
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_leet_code/luciole_sampling/*.parquet"
-        weight: 0.58
+        weight: 0.568
         chat_template_kwargs: {enable_thinking: true}
-      # French non-thinking (Phase2-Hybrid-DPO, rejected = Luciole): 6.8k
+      # French non-thinking (Phase2-Hybrid-DPO, rejected = Luciole): 6.2k
       - path: "${data.phase2_dpo_data}/non_thinking_luth_nemotron_code/luciole_sampling/*.parquet"
-        weight: 0.412
+        weight: 0.374
         chat_template_kwargs: {enable_thinking: false}
 
-      # ===== SCIENCE (51.6k pairs per epoch) =====
+      # ===== SCIENCE (47.6k pairs per epoch) =====
       # English thinking (dpo_thinking/): 2.6k
       - path: "${data.luciole_data}/dpo_thinking/dolci-sciriff/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/nemotron-stem/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
-      # English non-thinking (dpo_instruct/, rejected = weaker model): 34.2k
+      # English non-thinking (dpo_instruct/, rejected = weaker model): 31.3k
       - path: "${data.luciole_data}/dpo_instruct/nemotron-stem/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-sciriff/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
-      # French thinking (Phase2-Hybrid-DPO, rejected = Luciole): 3.4k
+      # French thinking (Phase2-Hybrid-DPO, rejected = Luciole): 3.3k
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_allenai_qasc_science/luciole_sampling/*.parquet"
-        weight: 0.58
+        weight: 0.568
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_llama_nemotron_science/luciole_sampling/*.parquet"
-        weight: 0.58
+        weight: 0.568
         chat_template_kwargs: {enable_thinking: true}
-      # French non-thinking (Phase2-Hybrid-DPO, rejected = Luciole): 11.5k
+      # French non-thinking (Phase2-Hybrid-DPO, rejected = Luciole): 10.4k
       - path: "${data.phase2_dpo_data}/non_thinking_luth_nemotron_science/luciole_sampling/*.parquet"
-        weight: 0.412
+        weight: 0.374
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_luth_scholar_science/luciole_sampling/*.parquet"
-        weight: 0.412
+        weight: 0.374
         chat_template_kwargs: {enable_thinking: false}
 
       # ===== RAG (14.8k pairs per epoch) =====
@@ -286,10 +286,10 @@ data:
         weight: 1.0
         chat_template_kwargs: {enable_thinking: false}
 
-      # ===== SAFETY (18.7k pairs per epoch) =====
-      # English non-thinking (dpo_instruct/, rejected = weaker model): 11.8k
+      # ===== SAFETY (17.7k pairs per epoch) =====
+      # English non-thinking (dpo_instruct/, rejected = weaker model): 10.8k
       - path: "${data.luciole_data}/dpo_instruct/nemotron-safety/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       # French thinking (Phase2-Hybrid-DPO thinking_safety): 6.9k
       - path: "${data.phase2_dpo_data}/thinking_safety/comparia/*.parquet"
@@ -299,67 +299,67 @@ data:
         weight: 1.0
         chat_template_kwargs: {enable_thinking: true}
 
-      # ===== GENERAL (169.3k pairs per epoch) =====
-      # English thinking (dpo_thinking/): 53.6k
+      # ===== GENERAL (159.9k pairs per epoch) =====
+      # English thinking (dpo_thinking/): 53.1k
       - path: "${data.luciole_data}/dpo_thinking/dolci-flan/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/dolci-think-dpo-persona-precise-if/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/dolci-think-dpo-precise-if/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.luciole_data}/dpo_thinking/nemotron-instruction-following-chat-v1/*.jsonl"
-        weight: 0.801
+        weight: 0.794
         chat_template_kwargs: {enable_thinking: true}
-      # English non-thinking (dpo_instruct/, rejected = weaker model): 63.0k
+      # English non-thinking (dpo_instruct/, rejected = weaker model): 57.7k
       - path: "${data.luciole_data}/dpo_instruct/nemotron-instruction-following-chat-v1/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-flan/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/smol-instruct-rewrite/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/smolrewrite/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/smolsummarize/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-instruct-dpo-precise-if/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.luciole_data}/dpo_instruct/dolci-instruct-dpo-persona-precise-if/*.jsonl"
-        weight: 0.488
+        weight: 0.447
         chat_template_kwargs: {enable_thinking: false}
-      # French thinking (Phase2-Hybrid-DPO, rejected = Luciole): 16.4k
+      # French thinking (Phase2-Hybrid-DPO, rejected = Luciole): 16.1k
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_flan_chat/luciole_sampling/*.parquet"
-        weight: 0.58
+        weight: 0.568
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_persona_precise_chat/luciole_sampling/*.parquet"
-        weight: 0.58
+        weight: 0.568
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_slimorca_chat/luciole_sampling/*.parquet"
-        weight: 0.58
+        weight: 0.568
         chat_template_kwargs: {enable_thinking: true}
       - path: "${data.phase2_dpo_data}/thinking_reasonxl_stage1_mmlu_chat/luciole_sampling/*.parquet"
-        weight: 0.58
+        weight: 0.568
         chat_template_kwargs: {enable_thinking: true}
-      # French non-thinking (Phase2-Hybrid-DPO, rejected = Luciole): 36.3k
+      # French non-thinking (Phase2-Hybrid-DPO, rejected = Luciole): 33.0k
       - path: "${data.phase2_dpo_data}/non_thinking_luth_aya_chat/luciole_sampling/*.parquet"
-        weight: 0.412
+        weight: 0.374
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_luth_croissant_chat/luciole_sampling/*.parquet"
-        weight: 0.412
+        weight: 0.374
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_reasonxl_stage1_slimorca_chat/luciole_sampling/*.parquet"
-        weight: 0.412
+        weight: 0.374
         chat_template_kwargs: {enable_thinking: false}
       - path: "${data.phase2_dpo_data}/non_thinking_reasonxl_stage2_general_flan/luciole_sampling/*.parquet"
-        weight: 0.412
+        weight: 0.374
         chat_template_kwargs: {enable_thinking: false}
 
       # TOOL
