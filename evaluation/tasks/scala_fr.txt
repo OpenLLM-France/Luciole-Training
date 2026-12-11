@@ -1,0 +1,2 @@
+community|scala_fr|12
+# community|scala_fr:val|12

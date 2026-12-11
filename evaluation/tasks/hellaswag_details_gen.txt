@@ -1,0 +1,4 @@
+community|hellaswag_fr_ee_gen|0
+community|hellaswag_fr_ee_gen|5
+community|hellaswag_euroeval_fr_v17|5
+community|hellaswag_euroeval_fr_v17_val|5

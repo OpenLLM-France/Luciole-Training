@@ -1,0 +1,16 @@
+community|include_fr_mcf|0
+community|include_fr_agnostic_mcf|0
+community|include_fr_non_agnostic_mcf|0
+community|include_fr_culture_mcf|0
+community|include_fr_cf|0
+community|include_fr_agnostic_cf|0
+community|include_fr_non_agnostic_cf|0
+community|include_fr_culture_cf|0
+community|include_fr_hybrid|0
+community|include_fr_agnostic_hybrid|0
+community|include_fr_non_agnostic_hybrid|0
+community|include_fr_culture_hybrid|0
+community|include_fr_gen|0
+community|include_fr_agnostic_gen|0
+community|include_fr_non_agnostic_gen|0
+community|include_fr_culture_gen|0
