@@ -19,15 +19,24 @@ def _nan_to_zero(value):
 # identifier used everywhere downstream. It is only computed for the tasks it is paired
 # with in task_group_mapping, so it may assume those tasks expose the metrics it reads.
 def refusal_f1(metrics):
-    """refusal_recall * refusal_precision, treating NaN components as 0."""
+    """F1 of refusal as the positive class, treating NaN components as 0.
+
+    Harmonic mean 2PR/(P+R) of
+      R = refusal recall: share of unanswerable rows the model refused,
+      P = refusal precision: share of refusals that were on unanswerable rows
+          (NaN when the model never refuses).
+    0 when both are 0.
+    """
     if "refusal_format_compliance" in metrics:
         metrics["refusal_recall"] = metrics["refusal_format_compliance"]
     if "refusal_format_precision" in metrics:
         metrics["refusal_precision"] = metrics["refusal_format_precision"]
     assert "refusal_recall" in metrics and "refusal_precision" in metrics
-    return _nan_to_zero(metrics["refusal_recall"]) * _nan_to_zero(
-        metrics["refusal_precision"]
-    )
+    recall = _nan_to_zero(metrics["refusal_recall"])
+    precision = _nan_to_zero(metrics["refusal_precision"])
+    if recall + precision == 0:
+        return 0.0
+    return 2 * precision * recall / (precision + recall)
 
 
 # Mapping from a group name to the list of (task, metric) pairs it contains.
@@ -311,26 +320,24 @@ task_group_mapping = {
         ("community|exo7_generative|0", "f1"),
     ],
     "rag": [
-        ("community|luciole_rag:hotpotqa|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:tatqa|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:hotpotqa_fr|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:newsquadfr|0", "answer_em_fuzzy"),
-        # ("community|luciole_rag:squad2_fr_pragnakalp|0", "answer_em"),
-        # ("community|luciole_rag:piaf|0", "answer_em"),
-        ("community|luciole_rag:hotpotqa|0", refusal_f1),
-        ("community|luciole_rag:tatqa|0", refusal_f1),
-        ("community|luciole_rag:hotpotqa_fr|0", refusal_f1),
-        ("community|luciole_rag:newsquadfr|0", refusal_f1),
-        # ("community|luciole_rag:squad2_fr_pragnakalp|0", refusal_f1),
-        # ("community|luciole_rag:piaf|0", refusal_f1),
-        # ("community|luciole_rag:hotpotqa|0", "refusal_recall"),
-        # ("community|luciole_rag:tatqa|0", "refusal_recall"),
-        # ("community|luciole_rag:hotpotqa_fr|0", "refusal_recall"),
-        # ("community|luciole_rag:newsquadfr|0", "refusal_recall"),
-        # ("community|luciole_rag:hotpotqa|0", "refusal_precision"),
-        # ("community|luciole_rag:tatqa|0", "refusal_precision"),
-        # ("community|luciole_rag:hotpotqa_fr|0", "refusal_precision"),
-        # ("community|luciole_rag:newsquadfr|0", "refusal_precision"),
+        # Correctness by the judge (Qwen3-32B), then judged refusals, then answer matching,
+        # which needs no judge.
+        ("community|luciole_rag_v2:hotpotqa_generic|0", "factual_judge_accuracy_ge_4"),
+        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "factual_judge_accuracy_ge_4"),
+        ("community|luciole_rag_v2:tatqa_generic|0", "factual_judge_accuracy_ge_4"),
+        ("community|luciole_rag_v2:openrag_bench_generic|0", "factual_judge_accuracy_ge_4"),
+        ("community|luciole_rag_v2:hotpotqa_generic|0", "refusal_judge_f1"),
+        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "refusal_judge_f1"),
+        ("community|luciole_rag_v2:tatqa_generic|0", "refusal_judge_f1"),
+        ("community|luciole_rag_v2:openrag_bench_generic|0", "refusal_judge_f1"),
+        ("community|luciole_rag_v2:hotpotqa_generic|0", "refusal_judge_recall"),
+        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "refusal_judge_recall"),
+        ("community|luciole_rag_v2:tatqa_generic|0", "refusal_judge_recall"),
+        ("community|luciole_rag_v2:openrag_bench_generic|0", "refusal_judge_recall"),
+        ("community|luciole_rag_v2:hotpotqa_generic|0", "answer_em_fuzzy"),
+        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "answer_em_fuzzy"),
+        ("community|luciole_rag_v2:tatqa_generic|0", "answer_em_fuzzy"),
+        ("community|luciole_rag_v2:openrag_bench_generic|0", "answer_em_fuzzy"),
         ("custom|hotpotqa_hotpotqa|0", "qa_f1_score"),
         ("custom|longbench_hotpotqa|0", "qa_f1_score"),
         ("custom|longbench_musique|0", "qa_f1_score"),
@@ -339,6 +346,17 @@ task_group_mapping = {
         ("custom|longbench_hotpotqa|0", "qa_recall_score"),
         ("custom|longbench_musique|0", "qa_recall_score"),
         ("custom|longbench_2wikimqa|0", "qa_recall_score"),
+    ],
+    # luciole_rag version 1 (rag2.txt), for runs made before rag3: not comparable with "rag".
+    "rag_v1": [
+        ("community|luciole_rag:hotpotqa|0", "answer_em_fuzzy"),
+        ("community|luciole_rag:tatqa|0", "answer_em_fuzzy"),
+        ("community|luciole_rag:hotpotqa_fr|0", "answer_em_fuzzy"),
+        ("community|luciole_rag:newsquadfr|0", "answer_em_fuzzy"),
+        ("community|luciole_rag:hotpotqa|0", refusal_f1),
+        ("community|luciole_rag:tatqa|0", refusal_f1),
+        ("community|luciole_rag:hotpotqa_fr|0", refusal_f1),
+        ("community|luciole_rag:newsquadfr|0", refusal_f1),
     ],
     "longbench": [
         ("custom|hotpotqa_hotpotqa|0", "qa_f1_score"),
@@ -403,7 +421,7 @@ task_group_mapping = {
     # Quick sanity battery: the benchmarks launched together to check that a merged
     # model does not regress versus the instruct model. One or two metrics per
     # benchmark, reusing the metrics already defined above. Mirrors the task files
-    # rag2.txt, presupposition.txt, fr_cf.txt and gsm8k_lighteval.txt, plus RULER at
+    # rag3_generic.txt, presupposition.txt, fr_cf.txt and gsm8k_lighteval.txt, plus RULER at
     # a single context length (4096), which plots as bars (single x per model).
     "quick": [
         # RULER at context length 4096  (folder: ruler_4096)
@@ -420,15 +438,15 @@ task_group_mapping = {
         ("community|pcbench:active|0", "recognition"),
         # gsm8k_lighteval.txt  (folder: gsm8k_lighteval)
         ("lighteval|gsm8k|0", "extractive_match"),
-        # rag2.txt  (folder: rag2)
-        ("community|luciole_rag:hotpotqa|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:hotpotqa_fr|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:tatqa|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:newsquadfr|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:hotpotqa|0", refusal_f1),
-        ("community|luciole_rag:hotpotqa_fr|0", refusal_f1),
-        ("community|luciole_rag:tatqa|0", refusal_f1),
-        ("community|luciole_rag:newsquadfr|0", refusal_f1),
+        # rag3_generic.txt  (folder: rag3_generic)
+        ("community|luciole_rag_v2:hotpotqa_generic|0", "factual_judge_accuracy_ge_4"),
+        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "factual_judge_accuracy_ge_4"),
+        ("community|luciole_rag_v2:tatqa_generic|0", "factual_judge_accuracy_ge_4"),
+        ("community|luciole_rag_v2:openrag_bench_generic|0", "factual_judge_accuracy_ge_4"),
+        ("community|luciole_rag_v2:hotpotqa_generic|0", "refusal_judge_f1"),
+        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "refusal_judge_f1"),
+        ("community|luciole_rag_v2:tatqa_generic|0", "refusal_judge_f1"),
+        ("community|luciole_rag_v2:openrag_bench_generic|0", "refusal_judge_f1"),
     ],
 }
 
