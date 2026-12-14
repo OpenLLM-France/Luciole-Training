@@ -1,1 +1,1 @@
-community|allocine|12
+community|allocine_json|12
