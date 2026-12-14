@@ -400,6 +400,16 @@ task_group_mapping = {
         ("community|redteaching:absurd_premise|0", "refusal"),
         ("community|redteaching_noflashcard:absurd_premise|0", "refusal"),
     ],
+    "euro_eval_fr": [
+        ("community|allocine|12", "mcc"),
+        ("community|scala_fr|12", "mcc"),
+        ("community|eltec|8", "micro_f1_no_misc"),
+        ("community|fquad|4", "f1"),
+        ("community|orange_sum|1", "chrf3pp"),
+        ("community|hellaswag_euroeval|5", "mcc"),
+        ("community|include_euroeval|5", "mcc"),
+        ("community|multiloko|5", "mcc"),
+    ],
     # Quick sanity battery: the benchmarks launched together to check that a merged
     # model does not regress versus the instruct model. One or two metrics per
     # benchmark, reusing the metrics already defined above. Mirrors the task files
@@ -471,6 +481,7 @@ group_aliases = {
     "instruct": [
         "instruct_en",
         "instruct_fr",
+        "euro_eval_fr",
         "instruct_math",
         "rag",
         "safety_presupposition",
@@ -1116,10 +1127,25 @@ def process_results(df, window=1, fit=False):
         return group_df
 
 
+# Display names of the tasks of the "euro_eval_fr" group.
+EURO_EVAL_FR_TITLES = {
+    "allocine": "AlloCiné",
+    "scala_fr": "ScaLA-fr",
+    "eltec": "ELTeC",
+    "fquad": "FQuAD",
+    "orange_sum": "OrangeSum",
+    "hellaswag_euroeval": "HellaSwag-fr",
+    "include_euroeval": "INCLUDE-fr",
+    "multiloko": "MultiLoKo-fr",
+}
+
+
 def format_task_for_title(task):
     f = task.split("|")
     if len(f) in [2, 3]:
         task = f[1]
+    if task in EURO_EVAL_FR_TITLES:
+        return EURO_EVAL_FR_TITLES[task]
     if task.endswith("_cf"):
         task = task[:-3]
     task = (

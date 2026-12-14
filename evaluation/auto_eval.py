@@ -478,6 +478,12 @@ def launch_evaluation(
                     gpus=gpus,
                 ),
                 dict(
+                    task_to_evaluate="tasks/euro_eval_fr.txt",
+                    multiple_of=multiple_of,
+                    command=command,
+                    gpus=gpus,
+                ),
+                dict(
                     task_to_evaluate="tasks/rag.txt",
                     multiple_of=multiple_of,
                     command=command,
