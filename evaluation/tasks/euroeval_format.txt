@@ -1,0 +1,27 @@
+# EuroEval answer formats: each dataset with EuroEval 17.6 (bare answer) and 18.5.1 (JSON) protocols,
+# then the 18.5.1 protocol with a bare answer, and both formats without constrained generation (_free).
+community|include_euroeval_v17|5
+community|include_euroeval_json|5
+community|include_euroeval|5
+community|include_euroeval_json_free|5
+community|include_euroeval_free|5
+community|hellaswag_euroeval_v17|5
+community|hellaswag_euroeval_json|5
+community|hellaswag_euroeval|5
+community|hellaswag_euroeval_json_free|5
+community|hellaswag_euroeval_free|5
+community|multiloko_v17|5
+community|multiloko_json|5
+community|multiloko|5
+community|multiloko_json_free|5
+community|multiloko_free|5
+community|scala_fr_v17|12
+community|scala_fr_json|12
+community|scala_fr|12
+community|scala_fr_json_free|12
+community|scala_fr_free|12
+community|allocine_v17|12
+community|allocine_json|12
+community|allocine|12
+community|allocine_json_free|12
+community|allocine_free|12
