@@ -792,7 +792,13 @@ _METRIC_TITLE_KINDS = [
 ]
 
 
+# Metrics shown under a fixed name (the default heuristic would give "MICRO", "CHRF3PP").
+_METRIC_TITLES = {"micro_f1_no_misc": "F1 (no MISC)", "chrf3pp": "chrF++"}
+
+
 def format_metric_for_title(metric):
+    if metric in _METRIC_TITLES:
+        return _METRIC_TITLES[metric]
     # Metrics named "<prefix>_<kind>" (kind in f1/f1_score/acc/em): show the kind,
     # prefixed by a single meaningful word if one remains (e.g. refusal_f1 -> "Refusal F1",
     # qa_f1_score -> "QA F1"), otherwise just the kind (e.g. answer_em -> "EM").
@@ -843,6 +849,7 @@ def format_group_name_for_title(group_name):
         "rag": "RAG",
         "safety": "Safety",
         "safety_presupposition": "Safety & False Premise",
+        "euro_eval_fr": "EuroEval (French)",
     }.get(base, None)
 
 
