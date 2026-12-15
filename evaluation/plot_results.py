@@ -1244,7 +1244,7 @@ def _draw_legend(
     # (figure legends accumulate natively).
     if not as_figure and ax_or_fig.get_legend() is not None:
         ax_or_fig.add_artist(ax_or_fig.get_legend())
-    # An axis legend has one subplot cell: beyond LEGEND_MAX_ROWS entries, use columns.
+    # An axis legend has its cell(s): beyond LEGEND_MAX_ROWS entries, use columns.
     ncol = 1 if as_figure else math.ceil(len(legend_dict) / LEGEND_MAX_ROWS)
     leg = ax_or_fig.legend(
         legend_dict.values(),
@@ -1772,16 +1772,30 @@ def plot_list_of_tasks(
             axes = axes.flatten()
 
         # A wider aggregate subplot (--average_span): it takes the first cells of the
-        # first row, and the cells after it shift left (legends included), the freed
+        # first row. A "Model" legend in several columns (see LEGEND_MAX_ROWS) takes
+        # as many cells after it. The other cells of the row shift left, the freed
         # cells at the end of the row being None.
-        span = min(average_span, cols - (0 if separate_legend else 1))
-        if add_aggregate and span > 1:
-            for a in axes[:span]:
+        legend_cells = (
+            1
+            if separate_legend or not add_aggregate
+            else math.ceil((df["expe_name"].nunique() + 1) / LEGEND_MAX_ROWS)
+        )
+        legend_cells = min(legend_cells, cols - 1)
+        span = max(1, min(average_span, cols - legend_cells)) if add_aggregate else 1
+        if span > 1 or legend_cells > 1:
+            gridspec = axes[0].get_gridspec()
+            for a in axes[: span + legend_cells]:
                 a.remove()
-            wide_ax = fig.add_subplot(axes[0].get_gridspec()[0, :span])
-            axes = [wide_ax, *axes[span:cols], *([None] * (span - 1)), *axes[cols:]]
-        else:
-            span = 1
+            merged = [fig.add_subplot(gridspec[0, :span])]
+            if not separate_legend:
+                merged.append(fig.add_subplot(gridspec[0, span : span + legend_cells]))
+            free = cols - len(merged) - len(axes[span + legend_cells : cols])
+            axes = [
+                *merged,
+                *axes[span + legend_cells : cols],
+                *([None] * free),
+                *axes[cols:],
+            ]
 
         legend_dict = {}
         used = set()
@@ -1879,7 +1893,7 @@ def plot_list_of_tasks(
             used.add(legend_idx)
             axes[legend_idx].axis("off")
             rate_idx = (
-                (2 if cols >= 2 + span else None)
+                (2 if cols >= span + legend_cells + 1 else None)
                 if add_aggregate
                 else (rows * cols - 2 if rows * cols >= 2 else None)
             )
@@ -1954,6 +1968,99 @@ def check_all_systems_have_results(
             print(f"WARNING: {message}")
         else:
             raise RuntimeError(message)
+
+
+def overall_average_scores(df, groups, checkpoint_index=None):
+    """Mean over ``groups`` of each system's average normalized score in the group.
+
+    The average of a group is the one of plot_aggregate without the EuroEval rank score:
+    the mean of the scores normalized between the random baseline and 1, at the selected
+    checkpoint (the last one by default), BLEU-like metrics excluded. A system missing a
+    benchmark of a group gets no score (None).
+    """
+    random_lookup = dict(zip(get_info()["task"], get_info()["random"]))
+    group_scores = {name: [] for name in df["expe_name"].unique()}
+    for g in groups:
+        if g in ("all", "agg"):
+            continue
+        tasks = [
+            (t, m)
+            for t, m in resolve_group(g)
+            if m not in ("bleu", "bleu_4", "metricx")
+        ]
+        per_system = {name: [] for name in group_scores}
+        for task, metric in tasks:
+            random_baseline = random_lookup.get("|".join(task.split("|")[:-1]), 0.0)
+            df_task = df[(df["task"] == task) & (df["metric"] == metric)]
+            for _, row in df_task.iterrows():
+                tokens = (
+                    row["tokens"]
+                    if isinstance(row["tokens"], list)
+                    else [row["tokens"]]
+                )
+                scores = (
+                    row["score"] if isinstance(row["score"], list) else [row["score"]]
+                )
+                index = get_checkpoint_index(checkpoint_index, row["expe_name"])
+                chosen = sorted(set(tokens))[-1 if index is None else index]
+                score = float(
+                    np.mean([x for t, x in zip(tokens, scores) if t == chosen])
+                )
+                # A score below 0 (e.g. a negative MCC) normalizes to 0, as below random.
+                per_system[row["expe_name"]].append(
+                    normalize_within_range(
+                        max(score, min(0.0, random_baseline)), random_baseline, 1.0
+                    )
+                )
+        for name, values in per_system.items():
+            group_scores[name].append(
+                float(np.mean(values)) if len(values) == len(tasks) else None
+            )
+    return {
+        name: (None if None in values or not values else float(np.mean(values)))
+        for name, values in group_scores.items()
+    }
+
+
+def sort_systems_by_average(df, args):
+    """Sort the systems after the first ``args.sort_by_average`` ones by increasing
+    overall average score (see overall_average_scores), keeping their styles.
+
+    Systems without a score (missing benchmarks) are put last. The per-system style
+    lists (--color, --alpha, ...) are reordered the same way.
+    """
+    names = list(df["expe_name"].unique())
+    kept = names[: args.sort_by_average]
+    scores = overall_average_scores(df, args.group, args.checkpoint_index)
+    rest = names[args.sort_by_average :]
+    unscored = [name for name in rest if scores[name] is None]
+    if unscored:
+        print(f"WARNING: no overall average for {unscored}: put last.")
+    order = (
+        kept
+        + sorted(
+            (name for name in rest if scores[name] is not None), key=lambda n: scores[n]
+        )
+        + unscored
+    )
+    for name in order:
+        if scores[name] is not None:
+            print(f"Overall average: {scores[name]:.2f} {name}")
+    position = {name: i for i, name in enumerate(names)}
+    for option in ("color", "alpha", "hatch", "logo", "linestyle", "linewidth"):
+        spec = getattr(args, option, None)
+        if spec:
+            items = spec.split()
+            items = [items[i % len(items)] for i in range(len(names))]
+            setattr(args, option, " ".join(items[position[name]] for name in order))
+    df = df.assign(
+        _order=df["expe_name"].map({name: i for i, name in enumerate(order)})
+    )
+    return (
+        df.sort_values("_order", kind="stable")
+        .drop(columns="_order")
+        .reset_index(drop=True)
+    )
 
 
 def plot_experiments(df, args, max_subplot=20, task_list_map=None):
@@ -2436,6 +2543,17 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--sort_by_average",
+        type=int,
+        default=None,
+        metavar="K",
+        help=(
+            "Keep the first K systems in command-line order and sort the others by "
+            "increasing overall score: the mean, over the plotted groups, of the average "
+            "normalized score of each group (no EuroEval rank score)."
+        ),
+    )
+    parser.add_argument(
         "--average_span",
         type=int,
         default=1,
@@ -2520,6 +2638,8 @@ if __name__ == "__main__":
         exit(0)
 
     df = process_experiments(args)
+    if args.sort_by_average is not None:
+        df = sort_systems_by_average(df, args)
     print(df)
 
     if args.save_csv:
