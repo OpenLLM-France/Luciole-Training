@@ -5,12 +5,17 @@ import argparse
 import os
 
 
+# Metrics corrected for chance: random guessing scores 0 whatever the number of classes.
+CHANCE_CORRECTED_METRICS = {"mcc"}
+
+
 def read_info():
     folder = os.path.dirname(__file__)
     with open(os.path.join(folder, "agg_tasks.jsonl")) as f:
         content = "\n".join(line for line in f if not line.lstrip().startswith("//"))
     df_info = pd.read_json(io.StringIO(content), lines=True)
     df_info["random"] = (1.0 / df_info["num_classes"]).fillna(0.0)
+    df_info.loc[df_info["metric"].isin(CHANCE_CORRECTED_METRICS), "random"] = 0.0
     return df_info
 
 
@@ -22,6 +27,26 @@ def get_info():
     if _df_info is None:
         _df_info = read_info()
     return _df_info
+
+
+def random_baseline(task_base, metric):
+    """Score of random guessing on a task (without its few-shot suffix) with a metric.
+
+    It is 1 / num_classes (agg_tasks.jsonl), 0 for chance-corrected metrics (MCC) and
+    for tasks without a number of classes.
+    """
+    if metric in CHANCE_CORRECTED_METRICS:
+        return 0.0
+    global _random_by_task
+    if _random_by_task is None:
+        info = get_info()
+        _random_by_task = dict(
+            zip(info["task"], (1.0 / info["num_classes"]).fillna(0.0))
+        )
+    return _random_by_task.get(task_base, 0.0)
+
+
+_random_by_task = None
 
 
 def normalize_within_range(value, lower_bound, higher_bound):
@@ -189,9 +214,10 @@ def calculate_agg_score(df, check_aggregation=False):
         )
 
     df = pd.concat(all_results, ignore_index=True)
-    return benchmarks_per_tasktype_ref, df[
-        ["expe_name", "tokens", "FLOPs", "task", "max_samples", "metric", "score"]
-    ]
+    return (
+        benchmarks_per_tasktype_ref,
+        df[["expe_name", "tokens", "FLOPs", "task", "max_samples", "metric", "score"]],
+    )
 
 
 if __name__ == "__main__":

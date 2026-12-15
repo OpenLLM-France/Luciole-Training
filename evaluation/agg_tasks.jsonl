@@ -67,3 +67,9 @@
 {"task": "lighteval|global_mmlu_ca_fra_cf:_average", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
 {"task": "lighteval|global_mmlu_cs_fra_cf:_average", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
 {"task": "helm|boolq:_average", "metric": "em_with_type_exact_match", "task_type": "Knowledge & Reading Comprehension", "category": "classification", "num_classes": 2, "language": "en", "agg": false}
+// ** EuroEval (French): chance levels only (their MCC is chance-corrected, so its random level is 0) **
+{"task": "community|allocine", "metric": "mcc", "task_type": "Sentiment Classification", "category": "classification", "num_classes": 2, "language": "fr", "agg": false}
+{"task": "community|scala_fr", "metric": "mcc", "task_type": "Linguistic Acceptability", "category": "classification", "num_classes": 2, "language": "fr", "agg": false}
+{"task": "community|hellaswag_euroeval", "metric": "mcc", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
+{"task": "community|include_euroeval", "metric": "mcc", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
+{"task": "community|multiloko", "metric": "mcc", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}

@@ -1,4 +1,5 @@
 import functools
+from collections import Counter
 import os
 import re
 import math
@@ -13,11 +14,13 @@ from utils import (
     EURO_EVAL_FR_NUM_RUNS,
 )
 from agg_score import (
+    CHANCE_CORRECTED_METRICS,
     calculate_agg_score,
     get_info,
     check_benchmarks_by_tasktype,
     normalize_within_range,
 )
+from agg_score import random_baseline as chance_level
 import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
@@ -490,6 +493,7 @@ def _plot_curves(
     linewidth_map=None,
     alpha_map=None,
     bars_top=None,
+    reference_names=None,
 ):
     """Plot a list of series on a single axis.
 
@@ -673,6 +677,18 @@ def _plot_curves(
                         markeredgewidth=0.5,
                     )
 
+    # Reference systems (--reference): a dashed line at the level of their bar.
+    if use_bars and reference_names:
+        for s in series:
+            if s["expe_name"] in reference_names and len(s["Y"]):
+                ax.axhline(
+                    y=float(np.nanmean(np.asarray(s["Y"], dtype=float))),
+                    color=color_map[s["expe_name"]],
+                    linestyle="--",
+                    linewidth=1.5,
+                    zorder=4,
+                )
+
     # Draw deferred out-of-range stars at the right edge with an arrow
     xmin, xmax = ax.get_xlim()
     ymin, ymax = ax.get_ylim()
@@ -759,6 +775,7 @@ def plot_task(
     linewidth_map=None,
     alpha_map=None,
     show_rates=True,
+    reference_names=None,
 ):
     xaxis_column = "FLOPs" if unit == "FLOPs" else "tokens"
     df_task = df[df["task"] == task]  # also holds the truncation/loop rate rows
@@ -800,10 +817,13 @@ def plot_task(
 
         df = df.apply(select_checkpoint, axis=1, checkpoint_index=checkpoint_index)
 
-    # Draw random baseline
+    # Draw random baseline (none for a chance-corrected metric such as MCC: it is 0)
     df_info = get_info()
     task_no_fewshot = "|".join(task.split("|")[:-1])
-    if task_no_fewshot in df_info["task"].values:
+    if (
+        task_no_fewshot in df_info["task"].values
+        and metric not in CHANCE_CORRECTED_METRICS
+    ):
         num_classes = df_info.loc[
             df_info["task"] == task_no_fewshot, "num_classes"
         ].iloc[0]
@@ -860,6 +880,7 @@ def plot_task(
         hatch_map=hatch_map,
         linewidth_map=linewidth_map,
         alpha_map=alpha_map,
+        reference_names=reference_names,
     )
     ax.set_ylabel("Time (s)" if metric == "time" else format_metric_for_title(metric))
     ax.set_title(format_task_for_title(task))
@@ -1044,6 +1065,7 @@ def plot_aggregate(
     linewidth_map=None,
     alpha_map=None,
     logo_map=None,
+    reference_names=None,
 ):
     """Plot the average normalized score across all benchmarks in the list.
 
@@ -1051,13 +1073,7 @@ def plot_aggregate(
     computed among all the plotted points (models and checkpoints): lower is better.
     """
     euroeval = is_euroeval_group(list_of_tasks_to_plot)
-    df_info = get_info()
     xaxis_column = "FLOPs" if unit == "FLOPs" else "tokens"
-
-    # Build a lookup for random baselines: task_base -> random
-    random_lookup = {}
-    for _, row in df_info.iterrows():
-        random_lookup[row["task"]] = row["random"]
 
     # Track which tasks each experiment has results for
     # expe_name -> set of (task, metric)
@@ -1078,7 +1094,7 @@ def plot_aggregate(
         all_tasks.add((task, metric))
 
         task_base = "|".join(task.split("|")[:-1])
-        random_baseline = random_lookup.get(task_base, 0.0)
+        random_baseline = chance_level(task_base, metric)
 
         df_task = df[(df["task"] == task) & (df["metric"] == metric)]
         for _, row in df_task.iterrows():
@@ -1224,6 +1240,7 @@ def plot_aggregate(
         hatch_map=hatch_map,
         linewidth_map=linewidth_map,
         alpha_map=alpha_map,
+        reference_names=reference_names,
         bars_top=bars_top,
     )
     if hanging:
@@ -1363,6 +1380,7 @@ def plot_list_of_tasks(
     hatch_list=None,
     logo_list=None,
     average_span=1,
+    reference_names=None,
     show_rates=True,
     suptitle=None,
     print_numbers=False,
@@ -1766,6 +1784,10 @@ def plot_list_of_tasks(
                 cols = (
                     max(2, detail_cols) if not separate_legend else max(1, detail_cols)
                 )
+                # A wider aggregate (--average_span) needs room on its row for the
+                # legends: at least two more columns.
+                if average_span > 1:
+                    cols = max(cols, average_span + 2)
                 detail_rows = math.ceil(num_tasks / cols)
             else:
                 cols = 1 if separate_legend else 2
@@ -1845,6 +1867,7 @@ def plot_list_of_tasks(
                 hatch_map=hatch_map,
                 linewidth_map=linewidth_map,
                 alpha_map=alpha_map,
+                reference_names=reference_names,
                 logo_map=logo_map,
             )
             # Visually emphasize the aggregate subplot
@@ -1866,6 +1889,9 @@ def plot_list_of_tasks(
             if num_tasks > 0:
                 agg_ax.set_xlabel("")
 
+        repeated_titles = Counter(
+            format_task_for_title(task) for task, _ in list_of_tasks_to_plot[:num_tasks]
+        )
         for i, (task, metric) in enumerate(list_of_tasks_to_plot[:num_tasks]):
             ax_idx = detail_start + i
             used.add(ax_idx)
@@ -1886,8 +1912,16 @@ def plot_list_of_tasks(
                 hatch_map=hatch_map,
                 linewidth_map=linewidth_map,
                 alpha_map=alpha_map,
+                reference_names=reference_names,
                 show_rates=show_rates,
             )
+
+            # A benchmark shown in several panels (one per metric): the metric goes in
+            # the title, so that the panels can be told apart.
+            if repeated_titles[format_task_for_title(task)] > 1:
+                axes[ax_idx].set_title(
+                    f"{format_task_for_title(task)} ({format_metric_for_title(metric)})"
+                )
 
             ymax_val = _resolve_ymax(ymax, i)
             if ymax_val is not None:
@@ -2002,7 +2036,6 @@ def overall_average_scores(df, groups, checkpoint_index=None):
     checkpoint (the last one by default), BLEU-like metrics excluded. A system missing a
     benchmark of a group gets no score (None).
     """
-    random_lookup = dict(zip(get_info()["task"], get_info()["random"]))
     group_scores = {name: [] for name in df["expe_name"].unique()}
     for g in groups:
         if g in ("all", "agg"):
@@ -2015,7 +2048,7 @@ def overall_average_scores(df, groups, checkpoint_index=None):
         # system -> (task, metric) -> scores (a benchmark can have several rows)
         per_system = {name: {} for name in group_scores}
         for task, metric in tasks:
-            random_baseline = random_lookup.get("|".join(task.split("|")[:-1]), 0.0)
+            random_baseline = chance_level("|".join(task.split("|")[:-1]), metric)
             df_task = df[(df["task"] == task) & (df["metric"] == metric)]
             for _, row in df_task.iterrows():
                 tokens = (
@@ -2195,6 +2228,7 @@ def plot_experiments(df, args, max_subplot=20, task_list_map=None):
             hatch_list=parse_style_list(args.hatch),
             logo_list=parse_style_list(args.logo),
             average_span=args.average_span,
+            reference_names=getattr(args, "reference_names", None),
             show_rates=not args.hide_rates,
             suptitle=(format_group_name_for_title(g) or g)
             if args.group_title
@@ -2570,6 +2604,18 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--reference",
+        type=int,
+        nargs="+",
+        default=None,
+        metavar="INDEX",
+        help=(
+            "Indices (from 0, in command-line order) of reference systems: a dashed line "
+            "of their color marks the level of their bar in every bar plot. "
+            "Example: --reference 0 1."
+        ),
+    )
+    parser.add_argument(
         "--sort_by_average",
         type=int,
         default=None,
@@ -2665,6 +2711,21 @@ if __name__ == "__main__":
         exit(0)
 
     df = process_experiments(args)
+    # The references are given by command-line position: resolve them to names before
+    # any reordering (--sort_by_average).
+    if args.reference:
+        num = len(args.experiment_path)
+        bad = [i for i in args.reference if not -num <= i < num]
+        assert not bad, f"--reference {bad}: only {num} systems"
+        args.reference_names = set()
+        for i in args.reference:
+            name = (args.legend[i] if args.legend else None) or os.path.basename(
+                os.path.normpath(args.experiment_path[i])
+            )
+            if name in set(df["expe_name"]):
+                args.reference_names.add(name)
+            else:
+                print(f"WARNING: reference system {i} ({name}) has no results")
     if args.sort_by_average is not None:
         df = sort_systems_by_average(df, args)
     print(df)

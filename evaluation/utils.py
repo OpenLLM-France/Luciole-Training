@@ -1218,12 +1218,41 @@ def process_results(df, window=1, fit=False):
         )
         return group_df
     else:
-        group_df = (
-            df.groupby(["task", "max_samples", "metric", "expe_name"])
-            .apply(lambda x: process_group(x, window=window), include_groups=False)
-            .reset_index()
+        return _process_groups(df, window=window)
+
+
+def _process_groups(df, window=1):
+    """Same result as applying process_group to each (task, max_samples, metric,
+    expe_name) group, without building a DataFrame per group (much faster)."""
+    keys = ["task", "max_samples", "metric", "expe_name"]
+    columns = {
+        col: df[col].to_numpy() for col in ("tokens", "FLOPs", "score", "stderr")
+    }
+    rows = []
+    for key, positions in df.groupby(keys).indices.items():
+        tokens = columns["tokens"][positions]
+        kept = positions[tokens > 0]
+        # The same sort as DataFrame.sort_values (numpy's default quicksort).
+        kept = kept[np.argsort(columns["tokens"][kept])]
+        group = {col: values[kept] for col, values in columns.items()}
+        tokens, flops, scores = group["tokens"], group["FLOPs"], group["score"]
+        if window >= 2 and len(scores) >= window:
+            scores = moving_average(scores, window=window)
+            pad = window // 2
+            tokens = tokens[pad : -pad or None]
+            flops = flops[pad : -pad or None]
+        rows.append(
+            (
+                *key,
+                0,
+                tokens.tolist(),
+                flops.tolist(),
+                scores.tolist(),
+                group["stderr"].tolist(),
+            )
         )
-        return group_df
+    columns = [*keys, f"level_{len(keys)}", "tokens", "FLOPs", "score", "stderr"]
+    return pd.DataFrame(rows, columns=columns)
 
 
 # Task type of each task of the "euro_eval_fr" group, for its rank score: dataset scores are
