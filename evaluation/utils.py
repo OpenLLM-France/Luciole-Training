@@ -1127,6 +1127,21 @@ def process_results(df, window=1, fit=False):
         return group_df
 
 
+# Task type of each task of the "euro_eval_fr" group, for its rank score: dataset scores are
+# averaged within a task type, then the task types are averaged (see plot_results.euroeval_rank_scores).
+EURO_EVAL_FR_TASK_TYPES = {
+    "allocine": "sentiment-classification",
+    "scala_fr": "linguistic-acceptability",
+    "eltec": "named-entity-recognition",
+    "fquad": "reading-comprehension",
+    "orange_sum": "summarization",
+    "hellaswag_euroeval": "common-sense-reasoning",
+    "include_euroeval": "knowledge",
+    "multiloko": "knowledge",
+}
+# Number of evaluation runs (bootstrap resamples) behind each score of these tasks.
+EURO_EVAL_FR_NUM_RUNS = 10
+
 # Display names of the tasks of the "euro_eval_fr" group.
 EURO_EVAL_FR_TITLES = {
     "allocine": "AlloCiné",

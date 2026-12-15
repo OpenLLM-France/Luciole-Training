@@ -1,3 +1,4 @@
+import functools
 import os
 import re
 import math
@@ -8,6 +9,8 @@ from utils import (
     format_task_for_title,
     task_group_mapping,
     group_aliases,
+    EURO_EVAL_FR_TASK_TYPES,
+    EURO_EVAL_FR_NUM_RUNS,
 )
 from agg_score import (
     calculate_agg_score,
@@ -172,6 +175,85 @@ def assign_linewidths(df, linewidth_list=None):
 def assign_alphas(df, alpha_list=None):
     """Map each experiment to an opacity from ``--alpha`` (empty -> fully opaque)."""
     return _map_by_order(df, alpha_list) if alpha_list else {}
+
+
+def assign_logos(df, logo_list=None):
+    """Map each experiment to a logo image path from ``--logo`` ('none' -> no logo)."""
+    if not logo_list:
+        return {}
+    return {
+        name: (None if str(path).lower() == "none" else path)
+        for name, path in _map_by_order(df, logo_list).items()
+    }
+
+
+# Height of the logos drawn above the bars of the aggregate plot, in points.
+LOGO_HEIGHT_PT = 16
+
+
+@functools.lru_cache(maxsize=None)
+def _load_logo(path):
+    """Load a logo as an RGBA array (any format PIL reads), cropped to its content.
+
+    A logo without transparency gets its near-white pixels made transparent, so that
+    its white background does not show over the (grey) plot background.
+    """
+    from PIL import Image
+
+    array = np.array(Image.open(path).convert("RGBA"))
+    if (array[..., 3] == 255).all():
+        array[(array[..., :3] >= 240).all(axis=-1), 3] = 0
+    image = Image.fromarray(array)
+    bbox = image.getbbox()
+    if bbox:
+        image = image.crop(bbox)
+    return np.asarray(image)
+
+
+def _draw_logos(ax, series, logo_map):
+    """Draw each system's logo just above its bar (bar plots only).
+
+    ``series`` must be the list given to _plot_curves, whose bar i sits at x=i. Each logo
+    fits in a box of LOGO_HEIGHT_PT points high and as wide as one bar slot, so that
+    logos never overlap. The y-axis is extended so that the logos stay inside the axis.
+    """
+    from matplotlib.offsetbox import AnnotationBbox, OffsetImage
+
+    if not logo_map or not all(len(np.unique(np.asarray(s["X"]))) <= 1 for s in series):
+        return
+    fig = ax.figure
+    box = ax.get_position()
+    axis_width_pt = box.width * fig.get_figwidth() * 72
+    axis_height_pt = box.height * fig.get_figheight() * 72
+    xmin, xmax = ax.get_xlim()
+    slot_pt = 0.95 * axis_width_pt / max(xmax - xmin, 1)
+    tallest = 0
+    for i, s in enumerate(series):
+        path = logo_map.get(s["expe_name"])
+        if not path or not len(s["Y"]):
+            continue
+        image = _load_logo(path)
+        # OffsetImage draws one image pixel as one point (scaled with the dpi).
+        zoom = min(LOGO_HEIGHT_PT / image.shape[0], slot_pt / image.shape[1])
+        tallest = max(tallest, image.shape[0] * zoom)
+        ax.add_artist(
+            AnnotationBbox(
+                OffsetImage(image, zoom=zoom),
+                (i, float(np.max(s["Y"]))),
+                xybox=(0, 2),
+                xycoords="data",
+                boxcoords="offset points",
+                box_alignment=(0.5, 0),
+                frameon=False,
+                annotation_clip=False,
+                zorder=6,
+            )
+        )
+    if tallest:
+        # Room for the logos above the highest bar: their height in axis units.
+        ymin, ymax = ax.get_ylim()
+        extra = (tallest + 4) / max(axis_height_pt, 1)
+        ax.set_ylim(ymin, ymax + (ymax - ymin) * extra / max(1 - extra, 0.05))
 
 
 # Hatch patterns used to tell apart variants that share a color (same surname).
@@ -871,6 +953,74 @@ def _sort_legend_dict(legend_dict, df):
     return dict(sorted(legend_dict.items(), key=lambda item: sort_key(item[0])))
 
 
+def _task_name(task):
+    """Task name without suite and few-shot count ("community|allocine|12" -> "allocine")."""
+    fields = task.split("|")
+    return fields[1] if len(fields) in (2, 3) else task
+
+
+def is_euroeval_group(list_of_tasks_to_plot):
+    """Whether the tasks are those of the "euro_eval_fr" group (aggregated by rank score)."""
+    return bool(list_of_tasks_to_plot) and all(
+        _task_name(task) in EURO_EVAL_FR_TASK_TYPES for task, _ in list_of_tasks_to_plot
+    )
+
+
+def euroeval_rank_scores(points, num_runs=EURO_EVAL_FR_NUM_RUNS):
+    """Rank score of each point, computed among all the points (EuroEval leaderboards).
+
+    points: point -> task -> (mean score, standard error over the runs). Every point must have
+    every task. A point is a model (at a checkpoint); "the models compared" are all the points.
+
+    rank_score(model, dataset) = 1 + (best_score - model_score) / sd
+    - model_score: the model's mean over its 10 runs.
+    - best_score: the highest such mean among the models compared.
+    - sd: the standard deviation of all raw run scores of all those models, pooled together.
+
+    Per task (only "knowledge" has two datasets):
+    rank_score(model, knowledge) = (rank_score(INCLUDE-fr) + rank_score(MultiLoKo-fr)) / 2
+
+    Overall:
+    rank_score(model) = mean of the 7 task scores
+
+    The best possible value is 1, and lower is better.
+
+    Notes:
+    - sd is computed without degrees-of-freedom correction. The raw run scores are not stored, so
+      it is rebuilt from the means and standard errors (standard error = sqrt(var / n), with the
+      n - 1 variance): the sum of squares of a model's runs around their mean is
+      stderr^2 * n * (n - 1).
+    - EuroEval reports the median of this score over bootstrap resamples of the runs, which
+      shifts it slightly; this is the plain value.
+    """
+    tasks = sorted({task for scores in points.values() for task in scores})
+    dataset_ranks = {point: {} for point in points}
+    for task in tasks:
+        means = {point: scores[task][0] for point, scores in points.items()}
+        grand_mean = float(np.mean(list(means.values())))
+        sum_squares = 0.0
+        for point, scores in points.items():
+            stderr = scores[task][1]
+            if stderr is not None and np.isfinite(stderr):
+                sum_squares += stderr**2 * num_runs * (num_runs - 1)
+            sum_squares += num_runs * (means[point] - grand_mean) ** 2
+        sd = float(np.sqrt(sum_squares / (num_runs * len(points))))
+        if sd <= 0:
+            sd = 1.0  # as EuroEval: all points equal
+        best = max(means.values())
+        for point in points:
+            dataset_ranks[point][task] = 1.0 + (best - means[point]) / sd
+    result = {}
+    for point, ranks in dataset_ranks.items():
+        by_type = {}
+        for task, rank in ranks.items():
+            by_type.setdefault(EURO_EVAL_FR_TASK_TYPES[_task_name(task)], []).append(
+                rank
+            )
+        result[point] = float(np.mean([np.mean(values) for values in by_type.values()]))
+    return result
+
+
 def plot_aggregate(
     ax,
     df,
@@ -887,8 +1037,14 @@ def plot_aggregate(
     hatch_map=None,
     linewidth_map=None,
     alpha_map=None,
+    logo_map=None,
 ):
-    """Plot the average normalized score across all benchmarks in the list."""
+    """Plot the average normalized score across all benchmarks in the list.
+
+    For the "euro_eval_fr" tasks, plot EuroEval's rank score instead (see euroeval_rank_scores),
+    computed among all the plotted points (models and checkpoints): lower is better.
+    """
+    euroeval = is_euroeval_group(list_of_tasks_to_plot)
     df_info = get_info()
     xaxis_column = "FLOPs" if unit == "FLOPs" else "tokens"
 
@@ -929,6 +1085,11 @@ def plot_aggregate(
             tokens_list = row["tokens"]
             scores_list = row["score"]
             flops_list = row[xaxis_column]
+            stderr_list = (
+                row["stderr"]
+                if isinstance(row.get("stderr"), list)
+                else [np.nan] * len(scores_list)
+            )
 
             if checkpoint_index is not None:
                 actual_checkpoint_index = get_checkpoint_index(
@@ -944,6 +1105,7 @@ def plot_aggregate(
                         continue
                     keep = [j for j, t in enumerate(tokens_list) if t == chosen]
                     scores_list = [float(np.mean([scores_list[j] for j in keep]))]
+                    stderr_list = [stderr_list[keep[0]]]
                     flops_list = [flops_list[keep[0]]]
                     tokens_list = [chosen]
 
@@ -951,16 +1113,23 @@ def plot_aggregate(
                 cutoff = sum(t <= max_tokens for t in tokens_list)
                 tokens_list = tokens_list[:cutoff]
                 scores_list = scores_list[:cutoff]
+                stderr_list = stderr_list[:cutoff]
                 flops_list = flops_list[:cutoff]
 
-            for tokens_val, score_val, xval in zip(
-                tokens_list, scores_list, flops_list
+            for tokens_val, score_val, stderr_val, xval in zip(
+                tokens_list, scores_list, stderr_list, flops_list
             ):
                 key = (tokens_val, xval)
                 if key not in experiment_data[expe_name]:
-                    experiment_data[expe_name][key] = {"scores": [], "tasks": set()}
-                norm_score = normalize_within_range(score_val, random_baseline, 1.0)
-                experiment_data[expe_name][key]["scores"].append(norm_score)
+                    experiment_data[expe_name][key] = {
+                        "scores": [],
+                        "tasks": set(),
+                        "raw": {},
+                    }
+                if not euroeval:
+                    norm_score = normalize_within_range(score_val, random_baseline, 1.0)
+                    experiment_data[expe_name][key]["scores"].append(norm_score)
+                experiment_data[expe_name][key]["raw"][task] = (score_val, stderr_val)
                 experiment_data[expe_name][key]["tasks"].add((task, metric))
 
     # Exclude experiments missing at least one task
@@ -984,6 +1153,19 @@ def plot_aggregate(
     # final checkpoint): averaging whatever happens to be present at each
     # checkpoint mixes a varying subset and produces a misleading curve (an
     # apparent "drop" at the last point where the final-only benchmarks join).
+    if euroeval:
+        # The rank score of a point depends on all the points: compute it over the points
+        # that have every task, then store it as their (single) score.
+        complete = {
+            (expe_name, key): value["raw"]
+            for expe_name, data in experiment_data.items()
+            for key, value in data.items()
+            if len(value["tasks"]) == num_tasks
+        }
+        if complete:
+            for (expe_name, key), rank in euroeval_rank_scores(complete).items():
+                experiment_data[expe_name][key]["scores"] = [rank]
+
     series = []
     for expe_name, data in experiment_data.items():
         full_keys = [k for k, v in data.items() if len(v["tasks"]) == num_tasks]
@@ -1022,15 +1204,23 @@ def plot_aggregate(
         linewidth_map=linewidth_map,
         alpha_map=alpha_map,
     )
-    ax.set_ylabel(
-        "Averaged "
-        + (
-            "Normalized Score"
-            if len(averaged_metrics) > 1
-            else format_metric_for_title(next(iter(averaged_metrics)))
+    _draw_logos(ax, series, logo_map)
+    if euroeval:
+        ax.set_ylabel("Rank score (lower is better)")
+    else:
+        ax.set_ylabel(
+            "Averaged "
+            + (
+                "Normalized Score"
+                if len(averaged_metrics) > 1
+                else format_metric_for_title(next(iter(averaged_metrics)))
+            )
         )
-    )
     ax.set_title(title if title else "Overall Performance")
+
+
+# Most entries in one column of a legend drawn in a subplot cell.
+LEGEND_MAX_ROWS = 14
 
 
 def _draw_legend(
@@ -1054,12 +1244,15 @@ def _draw_legend(
     # (figure legends accumulate natively).
     if not as_figure and ax_or_fig.get_legend() is not None:
         ax_or_fig.add_artist(ax_or_fig.get_legend())
+    # An axis legend has one subplot cell: beyond LEGEND_MAX_ROWS entries, use columns.
+    ncol = 1 if as_figure else math.ceil(len(legend_dict) / LEGEND_MAX_ROWS)
     leg = ax_or_fig.legend(
         legend_dict.values(),
         legend_dict.keys(),
         title=title,
         loc=loc,
         bbox_to_anchor=bbox_to_anchor,
+        ncol=ncol,
         fontsize=11,
         title_fontsize=12,
         frameon=True,
@@ -1144,6 +1337,8 @@ def plot_list_of_tasks(
     linewidth_list=None,
     alpha_list=None,
     hatch_list=None,
+    logo_list=None,
+    average_span=1,
     show_rates=True,
     suptitle=None,
     print_numbers=False,
@@ -1502,6 +1697,7 @@ def plot_list_of_tasks(
         )
         linewidth_map = assign_linewidths(df, linewidth_list)
         alpha_map = assign_alphas(df, alpha_list)
+        logo_map = assign_logos(df, logo_list)
 
         # Single-point bar comparisons (one bar per model): color models by surname
         # and distinguish same-surname variants with hatches. Skipped for multi-
@@ -1575,6 +1771,18 @@ def plot_list_of_tasks(
         else:
             axes = axes.flatten()
 
+        # A wider aggregate subplot (--average_span): it takes the first cells of the
+        # first row, and the cells after it shift left (legends included), the freed
+        # cells at the end of the row being None.
+        span = min(average_span, cols - (0 if separate_legend else 1))
+        if add_aggregate and span > 1:
+            for a in axes[:span]:
+                a.remove()
+            wide_ax = fig.add_subplot(axes[0].get_gridspec()[0, :span])
+            axes = [wide_ax, *axes[span:cols], *([None] * (span - 1)), *axes[cols:]]
+        else:
+            span = 1
+
         legend_dict = {}
         used = set()
 
@@ -1599,6 +1807,7 @@ def plot_list_of_tasks(
                 hatch_map=hatch_map,
                 linewidth_map=linewidth_map,
                 alpha_map=alpha_map,
+                logo_map=logo_map,
             )
             # Visually emphasize the aggregate subplot
             agg_ax.set_facecolor("#f7f7f7")
@@ -1670,7 +1879,7 @@ def plot_list_of_tasks(
             used.add(legend_idx)
             axes[legend_idx].axis("off")
             rate_idx = (
-                (2 if cols >= 3 else None)
+                (2 if cols >= 2 + span else None)
                 if add_aggregate
                 else (rows * cols - 2 if rows * cols >= 2 else None)
             )
@@ -1686,7 +1895,7 @@ def plot_list_of_tasks(
 
         # Remove unused axes
         for j in range(rows * cols):
-            if j not in used:
+            if j not in used and axes[j] is not None:
                 fig.delaxes(axes[j])
 
         # Hide xlabel on non-bottom-row detail subplots
@@ -1850,6 +2059,8 @@ def plot_experiments(df, args, max_subplot=20, task_list_map=None):
             linewidth_list=parse_style_list(args.linewidth, cast=float),
             alpha_list=parse_style_list(args.alpha, cast=float),
             hatch_list=parse_style_list(args.hatch),
+            logo_list=parse_style_list(args.logo),
+            average_span=args.average_span,
             show_rates=not args.hide_rates,
             suptitle=(format_group_name_for_title(g) or g)
             if args.group_title
@@ -2212,6 +2423,25 @@ if __name__ == "__main__":
             "matplotlib hatches: / \\ | - + x o O . * ; repeat a character for a denser "
             "fill (e.g. '///'); use 'none' (or 'plain') for a solid, unhatched bar. "
             "Example: --hatch 'none /// ... xxx'."
+        ),
+    )
+    parser.add_argument(
+        "--logo",
+        type=str,
+        default=None,
+        help=(
+            "Whitespace-separated list of logo image paths, one per system (cycled), "
+            "drawn above each bar of the aggregate (average) plot; 'none' for no logo. "
+            "Paths must not contain spaces. Example: --logo 'luciole.png none qwen.png'."
+        ),
+    )
+    parser.add_argument(
+        "--average_span",
+        type=int,
+        default=1,
+        help=(
+            "Number of subplot cells (of the first row) taken by the aggregate (average) "
+            "subplot, to make it wider (e.g. 2 for room for the logos of --logo)."
         ),
     )
     parser.add_argument(
