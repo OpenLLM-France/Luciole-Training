@@ -1,4 +1,7 @@
+from datetime import datetime
 from pathlib import Path
+import hashlib
+import os
 import json
 import pandas as pd
 import re
@@ -923,6 +926,135 @@ def _filter_to_selected_checkpoint(files, aci):
     return kept
 
 
+# Columns that are not part of a measurement's identity (see _parse_and_deduplicate).
+_NON_IDENTITY_COLS = ["timestamp", "eval_list", "eval_time", "score", "stderr"]
+
+# Name of the results cache written at the root of each evaluation folder, for all the
+# checkpoints (and, with a suffix, for the first or last checkpoint only).
+RESULTS_CACHE_NAME = "results_cache.csv"
+# Marker of missing values in the cache (so that a "None" or "NA" string stays a string).
+_CACHE_NA = "__NaN__"
+_CACHE_STR_COLS = ["metric", "task", "max_samples", "eval_list"]
+
+
+def _results_cache_path(main_dir, evaluation_dir, checkpoint_position=None):
+    """Cache file of a model; ``checkpoint_position`` is 0, -1 or None (all checkpoints)."""
+    folder = Path(main_dir) / evaluation_dir
+    folder = folder if folder.is_dir() else Path(main_dir)
+    suffix = {None: "", 0: "_first", -1: "_last"}[checkpoint_position]
+    return folder / RESULTS_CACHE_NAME.replace(".csv", f"{suffix}.csv")
+
+
+def _results_cache_key(files):
+    """Key of a list of result files: their paths, modification times and sizes.
+
+    A folder's modification time changes only when an entry is added to or removed from
+    it (not when a file deeper down is rewritten), so the files themselves are checked.
+    Returns ``(key, header)``, the header being the first line of the cache file.
+    """
+    stats = sorted((f, os.stat(f)) for f in files)
+    key = hashlib.sha256(
+        "\n".join(f"{f}|{st.st_mtime_ns}|{st.st_size}" for f, st in stats).encode()
+    ).hexdigest()
+    latest = datetime.fromtimestamp(max(st.st_mtime for _, st in stats))
+    header = (
+        f"# {len(stats)} result files, last modified {latest.isoformat(timespec='seconds')},"
+        f" key {key}"
+    )
+    return key, header
+
+
+def _read_results_cache(cache_path, key):
+    """The cached results if the cache exists and matches ``key``, else None."""
+    try:
+        with open(cache_path) as f:
+            if not f.readline().rstrip().endswith(f" key {key}"):
+                return None
+            df = pd.read_csv(
+                f,
+                keep_default_na=False,
+                na_values=[_CACHE_NA],
+                dtype={col: str for col in _CACHE_STR_COLS},
+                parse_dates=["timestamp"],
+                float_precision="round_trip",
+            )
+    except (OSError, ValueError, pd.errors.ParserError):
+        return None
+    # Name of the columns as left by the pivot of read_json_file (not kept by the CSV).
+    df.columns.name = "value_type"
+    return df
+
+
+def _write_results_cache(cache_path, header, df):
+    """Write the cache (atomically); a folder that is not writable is just not cached."""
+    tmp_path = cache_path.with_name(f".{cache_path.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp_path, "w") as f:
+            f.write(header + "\n")
+            df.to_csv(f, index=False, na_rep=_CACHE_NA)
+        os.replace(tmp_path, cache_path)
+    except OSError as error:
+        print(f"WARNING: results not cached in {cache_path}: {error}")
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+
+
+def _dedup_identity_group(group):
+    group = group.sort_values("timestamp", ascending=False)
+    # "all" is lighteval's per-file aggregate (mean over the benchmarks that file ran),
+    # so it legitimately differs between eval files and is never plotted per-benchmark:
+    # just keep the most recent.
+    if group["task"].iloc[0] == "all":
+        return group.head(1)
+    # Greedily keep most-recent-first, dropping any run within SCORE_DISCREPANCY_TOL of
+    # one already kept; distinct (disagreeing) scores survive.
+    kept_idx, kept_scores = [], []
+    for idx, score in zip(group.index, group["score"]):
+        if pd.isna(score):
+            if not any(pd.isna(k) for k in kept_scores):
+                kept_idx.append(idx)
+                kept_scores.append(score)
+        elif all(
+            pd.isna(k) or abs(score - k) > SCORE_DISCREPANCY_TOL for k in kept_scores
+        ):
+            kept_idx.append(idx)
+            kept_scores.append(score)
+    return group.loc[kept_idx]
+
+
+def _parse_and_deduplicate(files):
+    """Parse the result files and remove the duplicate measurements (None if no data).
+
+    The result has no "expe_name" column: it is constant over the files of one call of
+    read_experiment_results (or a function of the "tokens" column), so it does not
+    change the deduplication, and it is set afterwards.
+    """
+    dataframes = [read_json_file(Path(f)) for f in files]
+    if not dataframes:
+        return None
+    df = pd.concat(dataframes, ignore_index=True)
+
+    # Deduplicate per measurement *identity* -- (task, metric, tokens,
+    # max_samples, model_size, FLOPs), i.e. every column except the measured values
+    # ("score"/"stderr") and the per-file bookkeeping ("timestamp"/"eval_list"/"eval_time").
+    # A checkpoint re-evaluated on the same benchmark should reproduce, so:
+    #   - runs that AGREE (scores within SCORE_DISCREPANCY_TOL) collapse to the most recent,
+    #   - runs that DISAGREE are all kept, so the plot draws them as separate bars and the
+    #     discrepancy is visible (people look at the figure, not at warnings).
+    # Genuinely different checkpoints keep different "tokens" and are never collapsed.
+    identity_cols = list(df.columns.difference(_NON_IDENTITY_COLS))
+    len_before_dup = len(df)
+    df = df.groupby(identity_cols, dropna=False, group_keys=False).apply(
+        _dedup_identity_group
+    )
+    len_after_dup = len(df)
+    if len_before_dup > len_after_dup:
+        print(f"Removed {len_before_dup - len_after_dup} duplicate rows")
+    return df.reset_index(drop=True)
+
+
 def read_experiment_results(
     main_dir,
     evaluation_dir="evaluation",
@@ -950,62 +1082,29 @@ def read_experiment_results(
     if aci is not None:
         files = _filter_to_selected_checkpoint(files, aci)
 
-    dataframes = [read_json_file(Path(f)) for f in files]
-    if not dataframes:
+    if not files:
         print(f"No valid JSON result files found in {main_dir}")
         return
-    df = pd.concat(dataframes, ignore_index=True)
+    # The parsed and deduplicated results are cached in the evaluation folder, and
+    # recomputed when the result files change (see _results_cache_key).
+    cache_path = _results_cache_path(main_dir, evaluation_dir, aci)
+    cache_key, cache_header = _results_cache_key(files)
+    df = _read_results_cache(cache_path, cache_key)
+    if df is None:
+        df = _parse_and_deduplicate(files)
+        if df is None:
+            print(f"No valid JSON result files found in {main_dir}")
+            return
+        _write_results_cache(cache_path, cache_header, df)
+    else:
+        print(f"Read the cached results of {cache_path}")
     if split_per_tokens:
         df["expe_name"] = df["tokens"].apply(
             lambda t: f"{expe_name} ({int(t)}B training tokens)"
         )
     else:
         df["expe_name"] = expe_name
-
-    # Deduplicate per measurement *identity* -- (task, metric, expe_name, tokens,
-    # max_samples, model_size, FLOPs), i.e. every column except the measured values
-    # ("score"/"stderr") and the per-file bookkeeping ("timestamp"/"eval_list"/"eval_time").
-    # A checkpoint re-evaluated on the same benchmark should reproduce, so:
-    #   - runs that AGREE (scores within SCORE_DISCREPANCY_TOL) collapse to the most recent,
-    #   - runs that DISAGREE are all kept, so the plot draws them as separate bars and the
-    #     discrepancy is visible (people look at the figure, not at warnings).
-    # Genuinely different checkpoints keep different "tokens" and are never collapsed.
-    identity_cols = list(
-        df.columns.difference(
-            ["timestamp", "eval_list", "eval_time", "score", "stderr"]
-        )
-    )
-
-    def _dedup_identity_group(group):
-        group = group.sort_values("timestamp", ascending=False)
-        # "all" is lighteval's per-file aggregate (mean over the benchmarks that file ran),
-        # so it legitimately differs between eval files and is never plotted per-benchmark:
-        # just keep the most recent.
-        if group["task"].iloc[0] == "all":
-            return group.head(1)
-        # Greedily keep most-recent-first, dropping any run within SCORE_DISCREPANCY_TOL of
-        # one already kept; distinct (disagreeing) scores survive.
-        kept_idx, kept_scores = [], []
-        for idx, score in zip(group.index, group["score"]):
-            if pd.isna(score):
-                if not any(pd.isna(k) for k in kept_scores):
-                    kept_idx.append(idx)
-                    kept_scores.append(score)
-            elif all(
-                pd.isna(k) or abs(score - k) > SCORE_DISCREPANCY_TOL
-                for k in kept_scores
-            ):
-                kept_idx.append(idx)
-                kept_scores.append(score)
-        return group.loc[kept_idx]
-
-    len_before_dup = len(df)
-    df = df.groupby(identity_cols, dropna=False, group_keys=False).apply(
-        _dedup_identity_group
-    )
-    len_after_dup = len(df)
-    if len_before_dup > len_after_dup:
-        print(f"Removed {len_before_dup - len_after_dup} duplicate rows")
+    identity_cols = list(df.columns.difference(_NON_IDENTITY_COLS))
 
     # Report any benchmark kept with several disagreeing results (also shown on the plot).
     conflicts = df.groupby(identity_cols, dropna=False).size()

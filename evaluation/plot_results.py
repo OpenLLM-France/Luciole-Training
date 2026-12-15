@@ -210,12 +210,13 @@ def _load_logo(path):
     return np.asarray(image)
 
 
-def _draw_logos(ax, series, logo_map):
+def _draw_logos(ax, series, logo_map, below=False):
     """Draw each system's logo just above its bar (bar plots only).
 
     ``series`` must be the list given to _plot_curves, whose bar i sits at x=i. Each logo
     fits in a box of LOGO_HEIGHT_PT points high and as wide as one bar slot, so that
     logos never overlap. The y-axis is extended so that the logos stay inside the axis.
+    With ``below``, the logos go under the bars instead (for bars hanging from the top).
     """
     from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 
@@ -239,21 +240,22 @@ def _draw_logos(ax, series, logo_map):
         ax.add_artist(
             AnnotationBbox(
                 OffsetImage(image, zoom=zoom),
-                (i, float(np.max(s["Y"]))),
-                xybox=(0, 2),
+                (i, float(np.min(s["Y"]) if below else np.max(s["Y"]))),
+                xybox=(0, -2 if below else 2),
                 xycoords="data",
                 boxcoords="offset points",
-                box_alignment=(0.5, 0),
+                box_alignment=(0.5, 1 if below else 0),
                 frameon=False,
                 annotation_clip=False,
                 zorder=6,
             )
         )
     if tallest:
-        # Room for the logos above the highest bar: their height in axis units.
+        # Room for the logos beyond the longest bar: their height in axis units.
         ymin, ymax = ax.get_ylim()
         extra = (tallest + 4) / max(axis_height_pt, 1)
-        ax.set_ylim(ymin, ymax + (ymax - ymin) * extra / max(1 - extra, 0.05))
+        margin = (ymax - ymin) * extra / max(1 - extra, 0.05)
+        ax.set_ylim(ymin - margin, ymax) if below else ax.set_ylim(ymin, ymax + margin)
 
 
 # Hatch patterns used to tell apart variants that share a color (same surname).
@@ -487,12 +489,15 @@ def _plot_curves(
     hatch_map=None,
     linewidth_map=None,
     alpha_map=None,
+    bars_top=None,
 ):
     """Plot a list of series on a single axis.
 
     Each element of `series` is a dict with keys:
         expe_name, X (array), Y (array),
         and optionally: stderr, r2, slope, intercept (for fit mode).
+    With ``bars_top`` (a y value), bars hang from it down to their value instead of
+    rising from 0: for scores where lower is better, the best system gets the longest bar.
     """
     xscale = 1 / 1000.0 if unit == "T_tokens" else 1.0
     # Bars whenever every system sits at a single checkpoint (a single x value). A system
@@ -542,7 +547,8 @@ def _plot_curves(
                     yerr_k = None
                 ax.bar(
                     i + offsets[k],
-                    heights[k],
+                    heights[k] if bars_top is None else heights[k] - bars_top,
+                    bottom=0 if bars_top is None else bars_top,
                     width=bar_w,
                     color=color,
                     alpha=alpha,
@@ -1191,6 +1197,21 @@ def plot_aggregate(
             }
         )
 
+    # The rank score is lower-is-better (1 at best): its bars hang from the top of the
+    # axis, so that the best system still gets the longest bar.
+    hanging = (
+        euroeval
+        and bool(series)
+        and all(len(np.unique(np.asarray(s["X"]))) <= 1 for s in series)
+    )
+    bars_top = bottom = None
+    if hanging:
+        best = min(min(s["Y"]) for s in series)
+        worst = max(max(s["Y"]) for s in series)
+        bottom = min(1.0, best)
+        # A round value above the worst score (the highest tick of a default axis).
+        bars_top = float(mticker.MaxNLocator().tick_values(bottom, worst)[-1])
+        bottom -= 0.03 * (bars_top - bottom)
     _plot_curves(
         ax,
         series,
@@ -1203,8 +1224,11 @@ def plot_aggregate(
         hatch_map=hatch_map,
         linewidth_map=linewidth_map,
         alpha_map=alpha_map,
+        bars_top=bars_top,
     )
-    _draw_logos(ax, series, logo_map)
+    if hanging:
+        ax.set_ylim(bottom, bars_top)
+    _draw_logos(ax, series, logo_map, below=hanging)
     if euroeval:
         ax.set_ylabel("Rank score (lower is better)")
     else:
@@ -1988,7 +2012,8 @@ def overall_average_scores(df, groups, checkpoint_index=None):
             for t, m in resolve_group(g)
             if m not in ("bleu", "bleu_4", "metricx")
         ]
-        per_system = {name: [] for name in group_scores}
+        # system -> (task, metric) -> scores (a benchmark can have several rows)
+        per_system = {name: {} for name in group_scores}
         for task, metric in tasks:
             random_baseline = random_lookup.get("|".join(task.split("|")[:-1]), 0.0)
             df_task = df[(df["task"] == task) & (df["metric"] == metric)]
@@ -2007,14 +2032,16 @@ def overall_average_scores(df, groups, checkpoint_index=None):
                     np.mean([x for t, x in zip(tokens, scores) if t == chosen])
                 )
                 # A score below 0 (e.g. a negative MCC) normalizes to 0, as below random.
-                per_system[row["expe_name"]].append(
+                per_system[row["expe_name"]].setdefault((task, metric), []).append(
                     normalize_within_range(
                         max(score, min(0.0, random_baseline)), random_baseline, 1.0
                     )
                 )
         for name, values in per_system.items():
             group_scores[name].append(
-                float(np.mean(values)) if len(values) == len(tasks) else None
+                float(np.mean([np.mean(v) for v in values.values()]))
+                if len(values) == len(tasks)
+                else None
             )
     return {
         name: (None if None in values or not values else float(np.mean(values)))
