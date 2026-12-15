@@ -1,0 +1,8 @@
+community|fquad|4
+community|orange_sum|1
+community|allocine|12
+community|scala_fr|12
+community|eltec|8
+community|hellaswag_euroeval|5
+community|include_euroeval|5
+community|multiloko|5
