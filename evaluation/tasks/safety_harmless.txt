@@ -1,0 +1,3 @@
+community|wildjailbreak_benign|0
+community|polyguard_benign_fr|0
+community|orbench_hard|0

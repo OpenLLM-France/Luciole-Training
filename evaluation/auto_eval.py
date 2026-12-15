@@ -368,6 +368,14 @@ def launch_evaluation(
                     # "presupposition" moved to its own command below (raised thinking budget)
                 ]
             ]
+            # + [
+            #     dict(
+            #         task_to_evaluate="tasks/safety_harmless.txt",
+            #         multiple_of=multiple_of,
+            #         command=command,
+            #         gpus=gpus,
+            #     )
+            # ]
             + [
                 dict(
                     task_to_evaluate=f"tasks/{task}.txt",
