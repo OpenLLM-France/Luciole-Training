@@ -68,6 +68,11 @@ def check_benchmarks_by_tasktype(
 
 def calculate_agg_score(df, check_aggregation=False):
     df_info = get_info()
+    # Rows with "agg": false only give a chance level; they are not part of the aggregated score.
+    if "agg" in df_info.columns:
+        df_info = df_info[df_info["agg"].fillna(True).astype(bool)].drop(
+            columns=["agg"]
+        )
 
     # Create a mapping from base task to full task (with fewshot)
     df["task_base"] = df["task"].str.rsplit("|", n=1).str[0]

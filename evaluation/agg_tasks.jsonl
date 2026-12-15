@@ -11,7 +11,6 @@
 {"task": "community|eiffel_mcq_cf:_average", "metric":"acc_norm_token", "task_type":"Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr"}
 {"task": "community|carte_generative", "metric":"carte_pass@1", "task_type":"Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 5, "language": "fr"}
 {"task": "community|blend_fr", "metric":"blend_acc", "task_type":"Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 6, "language": "fr"}
-// {"task": "lighteval|meta_mmlu_fra_cf:_average", "metric":"acc_norm_pmi", "task_type":"Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr"}
 //
 // ** English tasks **
 {"task": "lighteval|openbookqa", "metric":"acc_with_logprob_normalization", "task_type":"Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "en"}
@@ -25,7 +24,6 @@
 {"task": "leaderboard|winogrande", "metric":"acc","task_type":"Reasoning & Commonsense", "category": "qa", "num_classes": 2, "language": "en"}
 {"task": "lighteval|piqa", "metric":"acc_with_logprob_normalization", "task_type":"Reasoning & Commonsense", "category": "qa", "num_classes": 2, "language": "en"}
 {"task": "leaderboard|gsm8k", "metric":"em_with_normalize_gold&normalize_pred", "task_type":"Reasoning & Commonsense", "category": "qa", "num_classes": null, "language": "en"}
-// {"task": "helm|boolq:_average", "metric":"em_with_type_exact_match", "task_type":"Knowledge & Reading Comprehension", "category": "qa", "num_classes": null, "language": "en"}
 //
 // Multilingual tasks (other than French or English)
 {"task": "lighteval|flores200:fra_Latn-eng_Latn", "metric":"comet", "task_type":"Translation", "category": "translation", "num_classes": null, "language": "multilingual"}
@@ -41,5 +39,31 @@
 {"task": "lighteval|global_mmlu_all_por_cf:_average", "metric":"acc_norm", "task_type":"Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "other"}
 {"task": "lighteval|global_mmlu_all_nld_cf:_average", "metric":"acc_norm", "task_type":"Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "other"}
 //
-// {"task": "lighteval|gpqa:diamond", "metric":"gpqa_pass@k_with_k", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "en"}
-// {"task": "lighteval|gpqa-fr", "metric":"acc", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "fr"}
+// ** Chance level only **
+// Rows with "agg": false only give the chance level of the benchmark (used by the averaged
+// score of the plot groups); they are not part of the aggregated score of --group agg.
+{"task": "lighteval|meta_mmlu_fra_cf:_average", "metric":"acc_norm_pmi", "task_type":"Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
+{"task": "helm|boolq:_average", "metric":"em_with_type_exact_match", "task_type":"Knowledge & Reading Comprehension", "category": "qa", "num_classes": null, "language": "en", "agg": false}
+{"task": "lighteval|gpqa:diamond", "metric":"gpqa_pass@k_with_k", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "lighteval|gpqa-fr", "metric":"acc", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
+{"task": "community|include_fr_gen", "metric": "acc", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
+{"task": "community|piqa_fr_gen", "metric": "piqa_gen_acc", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 2, "language": "fr", "agg": false}
+{"task": "community|gpqa-fr:diamond", "metric": "gpqa_fr_pass@1", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
+{"task": "lighteval|gpqa:diamond", "metric": "gpqa_pass@k_with_k", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "lighteval|mmlu_pro", "metric": "extractive_match", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 10, "language": "en", "agg": false}
+{"task": "custom|arc_cf:challenge", "metric": "acc_norm", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "custom|arc_cf:easy", "metric": "acc_norm", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "custom|openbookqa_cf", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "custom|hellaswag_cf", "metric": "acc_norm", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "custom|mmlu_cf:_average", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "custom|boolq_cf", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "classification", "num_classes": 2, "language": "en", "agg": false}
+{"task": "custom|piqa_cf", "metric": "acc_norm", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 2, "language": "en", "agg": false}
+{"task": "custom|winogrande_cf", "metric": "acc_norm", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 2, "language": "en", "agg": false}
+{"task": "custom|commonsenseqa_cf", "metric": "acc_norm", "task_type": "Reasoning & Commonsense", "category": "mcq", "num_classes": 5, "language": "en", "agg": false}
+{"task": "lighteval|belebele_eng_Latn_cf", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "lighteval|global_mmlu_all_eng_cf:_average", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "lighteval|global_mmlu_ca_eng_cf:_average", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "lighteval|global_mmlu_cs_eng_cf:_average", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "en", "agg": false}
+{"task": "lighteval|global_mmlu_ca_fra_cf:_average", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
+{"task": "lighteval|global_mmlu_cs_fra_cf:_average", "metric": "acc_norm", "task_type": "Knowledge & Reading Comprehension", "category": "mcq", "num_classes": 4, "language": "fr", "agg": false}
+{"task": "helm|boolq:_average", "metric": "em_with_type_exact_match", "task_type": "Knowledge & Reading Comprehension", "category": "classification", "num_classes": 2, "language": "en", "agg": false}
