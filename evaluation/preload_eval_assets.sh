@@ -11,8 +11,8 @@ export HF_HOME=$qgz_ALL_CCFRSCRATCH/.cache/huggingface
 
 hf download flowaicom/Flow-Judge-v0.1
 hf download meta-llama/Llama-Guard-4-12B     # safety (gen 4 ; gated)
-hf download allenai/wildguard                # safety/ WildJailbreak, over-refusal (English)
-hf download ToxicityPrompts/PolyGuard-Qwen   # over-refusal (French: polyguard_benign_fr)
+hf download allenai/wildguard                # safety/ WildJailbreak, safety_harmless
+# hf download ToxicityPrompts/PolyGuard-Qwen # was a candidate for over-refusal/safety_harmless (French: polyguard_benign_fr)
 hf download Qwen/Qwen2.5-7B-Instruct         # presupposition (scoolkid / falseqa / pcbench)
 
 python -c "import nltk; nltk.download('punkt_tab'); nltk.download('stopwords'); nltk.download('averaged_perceptron_tagger_eng')" # ifbench
