@@ -235,6 +235,16 @@ def _load_logo(path):
 BAR_GROUP_GAP = 0.6
 
 
+def _save_figure(fig, path, dpi):
+    """Save a figure without the creation date that matplotlib writes in PDF and SVG files
+    (and, in SVG, with fixed element ids), so that a figure regenerated with the same
+    content gives the same file."""
+    fmt = os.path.splitext(str(path))[1].lstrip(".").lower()
+    metadata = {"pdf": {"CreationDate": None}, "svg": {"Date": None}}.get(fmt)
+    with plt.rc_context({"svg.hashsalt": "plot_results"}):
+        fig.savefig(path, dpi=dpi, bbox_inches="tight", metadata=metadata)
+
+
 def _bar_positions(series, bar_group_map=None):
     """x position of each bar: its index, shifted by a gap at each change of bar group."""
     positions, shift, previous = [], 0.0, None
@@ -2102,7 +2112,7 @@ def plot_list_of_tasks(
 
     fig.tight_layout(h_pad=1.5, w_pad=1.5)
     if output_file:
-        fig.savefig(output_file, dpi=dpi, bbox_inches="tight")
+        _save_figure(fig, output_file, dpi)
         print(f"Saved figure to {output_file}")
 
     # Save or show the separate legend figure if it exists
@@ -2110,7 +2120,7 @@ def plot_list_of_tasks(
         if output_file:
             base, ext = os.path.splitext(output_file)
             legend_file = f"{base}_legend{ext}"
-            legend_fig.savefig(legend_file, dpi=dpi, bbox_inches="tight")
+            _save_figure(legend_fig, legend_file, dpi)
             print(f"Saved legend to {legend_file}")
             plt.close(legend_fig)
 
