@@ -180,6 +180,22 @@ def assign_alphas(df, alpha_list=None):
     return _map_by_order(df, alpha_list) if alpha_list else {}
 
 
+def assign_markers(df, marker_list=None):
+    """Map each experiment to a marker from ``--marker`` ('none' -> the default star)."""
+    if not marker_list:
+        return {}
+    return {
+        name: (None if str(m).lower() == "none" else m)
+        for name, m in _map_by_order(df, marker_list).items()
+    }
+
+
+# Size of the marker at the level of a system (its final checkpoint): the star is
+# drawn bigger than the other markers, which look heavier at the same size.
+def _level_marker_size(marker):
+    return 15 if marker == "*" else 9
+
+
 def assign_logos(df, logo_list=None):
     """Map each experiment to a logo image path from ``--logo`` ('none' -> no logo)."""
     if not logo_list:
@@ -491,6 +507,7 @@ def _plot_curves(
     print_numbers=False,
     hatch_map=None,
     linewidth_map=None,
+    marker_map=None,
     alpha_map=None,
     bars_top=None,
     reference_names=None,
@@ -502,6 +519,10 @@ def _plot_curves(
         and optionally: stderr, r2, slope, intercept (for fit mode).
     With ``bars_top`` (a y value), bars hang from it down to their value instead of
     rising from 0: for scores where lower is better, the best system gets the longest bar.
+    With ``marker_map`` (from ``--marker``), the level of a system (its final checkpoint)
+    is marked with its own marker instead of a star, also shown in the legend, and the
+    horizontal line of a single-checkpoint system takes its line style ('-' stays dashed),
+    so that the systems can be told apart without colors.
     """
     xscale = 1 / 1000.0 if unit == "T_tokens" else 1.0
     # Bars whenever every system sits at a single checkpoint (a single x value). A system
@@ -624,27 +645,46 @@ def _plot_curves(
                     if print_numbers:
                         _annotate_numbers(ax, X, Y, color)
                 else:
+                    marker = (marker_map or {}).get(s["expe_name"]) or "*"
+                    full_label = label + f" ({X[0]:.3g}{format_unit(unit)})"
+                    hline_style = "--"
+                    if marker_map and linestyle not in (None, "-"):
+                        hline_style = linestyle
                     ax.axhline(
                         y=Y,
                         color=color,
-                        linestyle="--",
+                        linestyle=hline_style,
                         linewidth=2,
-                        label=label + f" ({X[0]:.3g}{format_unit(unit)})",
+                        label=None if marker_map else full_label,
                     )
+                    if marker_map:
+                        # Legend entry with the line style and the marker (no data).
+                        ax.plot(
+                            [],
+                            [],
+                            color=color,
+                            linestyle=hline_style,
+                            linewidth=2,
+                            marker=marker,
+                            markersize=_level_marker_size(marker),
+                            markeredgecolor="white",
+                            markeredgewidth=0.5,
+                            label=full_label,
+                        )
                     if X[0] <= maxX_nodots:
                         ax.plot(
                             X[-1],
                             Y[-1],
-                            marker="*",
+                            marker=marker,
                             color=color,
-                            markersize=15,
+                            markersize=_level_marker_size(marker),
                             markeredgecolor="white",
                             markeredgewidth=0.5,
                         )
                         if print_numbers:
                             _annotate_numbers(ax, [X[-1]], [Y[-1]], color)
                     else:
-                        deferred_stars.append((Y[0], color))
+                        deferred_stars.append((Y[0], color, marker))
             else:
                 ax.plot(
                     X,
@@ -667,12 +707,13 @@ def _plot_curves(
                         linestyle="--",
                         linewidth=2,
                     )
+                    marker = (marker_map or {}).get(s["expe_name"]) or "*"
                     ax.plot(
                         X[-1],
                         Y[-1],
-                        marker="*",
+                        marker=marker,
                         color=color,
-                        markersize=15,
+                        markersize=_level_marker_size(marker),
                         markeredgecolor="white",
                         markeredgewidth=0.5,
                     )
@@ -699,13 +740,13 @@ def _plot_curves(
         arrow_len = (xmax - xmin) * 0.12
         y_offset = (ymax - ymin) * 0.04
         arrow_tip_x = xmax + (xmax - xmin) * 0.06
-        for y_val, color in deferred_stars:
+        for y_val, color, marker in deferred_stars:
             ax.plot(
                 x_star,
                 y_val,
-                marker="*",
+                marker=marker,
                 color=color,
-                markersize=15,
+                markersize=_level_marker_size(marker),
                 markeredgecolor="white",
                 markeredgewidth=0.5,
                 clip_on=False,
@@ -773,6 +814,7 @@ def plot_task(
     print_numbers=False,
     hatch_map=None,
     linewidth_map=None,
+    marker_map=None,
     alpha_map=None,
     show_rates=True,
     reference_names=None,
@@ -879,6 +921,7 @@ def plot_task(
         print_numbers=print_numbers,
         hatch_map=hatch_map,
         linewidth_map=linewidth_map,
+        marker_map=marker_map,
         alpha_map=alpha_map,
         reference_names=reference_names,
     )
@@ -954,10 +997,11 @@ def format_group_name_for_title(group_name):
         # Sub-groups the "instruct" alias expands to.
         "instruct_en": "English",
         "instruct_fr": "French",
-        "instruct_math": "Math",
+        "instruct_math": "Math & Code",
         "rag": "RAG",
         "safety": "Safety",
         "safety_presupposition": "Safety & False Premise",
+        "false_premise": "False Premise",
         "euro_eval_fr": "EuroEval (French)",
     }.get(base, None)
 
@@ -1063,6 +1107,7 @@ def plot_aggregate(
     print_numbers=False,
     hatch_map=None,
     linewidth_map=None,
+    marker_map=None,
     alpha_map=None,
     logo_map=None,
     reference_names=None,
@@ -1239,6 +1284,7 @@ def plot_aggregate(
         print_numbers=print_numbers,
         hatch_map=hatch_map,
         linewidth_map=linewidth_map,
+        marker_map=marker_map,
         alpha_map=alpha_map,
         reference_names=reference_names,
         bars_top=bars_top,
@@ -1376,6 +1422,7 @@ def plot_list_of_tasks(
     color_list=None,
     linestyle_list=None,
     linewidth_list=None,
+    marker_list=None,
     alpha_list=None,
     hatch_list=None,
     logo_list=None,
@@ -1719,6 +1766,7 @@ def plot_list_of_tasks(
                     color_list=color_list,
                     linestyle_list=linestyle_list,
                     linewidth_list=linewidth_list,
+                    marker_list=marker_list,
                     alpha_list=alpha_list,
                     suptitle=suptitle,
                     print_numbers=print_numbers,
@@ -1738,6 +1786,7 @@ def plot_list_of_tasks(
             df, apply_phase_style=apply_phase_style, linestyle_list=linestyle_list
         )
         linewidth_map = assign_linewidths(df, linewidth_list)
+        marker_map = assign_markers(df, marker_list)
         alpha_map = assign_alphas(df, alpha_list)
         logo_map = assign_logos(df, logo_list)
 
@@ -1866,6 +1915,7 @@ def plot_list_of_tasks(
                 print_numbers=print_numbers,
                 hatch_map=hatch_map,
                 linewidth_map=linewidth_map,
+                marker_map=marker_map,
                 alpha_map=alpha_map,
                 reference_names=reference_names,
                 logo_map=logo_map,
@@ -1911,6 +1961,7 @@ def plot_list_of_tasks(
                 print_numbers=print_numbers,
                 hatch_map=hatch_map,
                 linewidth_map=linewidth_map,
+                marker_map=marker_map,
                 alpha_map=alpha_map,
                 reference_names=reference_names,
                 show_rates=show_rates,
@@ -2107,7 +2158,15 @@ def sort_systems_by_average(df, args):
         if scores[name] is not None:
             print(f"Overall average: {scores[name]:.2f} {name}")
     position = {name: i for i, name in enumerate(names)}
-    for option in ("color", "alpha", "hatch", "logo", "linestyle", "linewidth"):
+    for option in (
+        "color",
+        "alpha",
+        "hatch",
+        "logo",
+        "linestyle",
+        "linewidth",
+        "marker",
+    ):
         spec = getattr(args, option, None)
         if spec:
             items = spec.split()
@@ -2196,7 +2255,7 @@ def plot_experiments(df, args, max_subplot=20, task_list_map=None):
         if args.plot_time:
             info_str += "_time"
         g_for_filename = g.replace("/", "_")
-        filename = f"{args.filename_prefix}{g_for_filename}{info_str}{args.filename_suffix}.png"
+        filename = f"{args.filename_prefix}{g_for_filename}{info_str}{args.filename_suffix}.{args.format}"
 
         output_file = (
             os.path.join(args.output_path, filename) if args.output_path else None
@@ -2224,6 +2283,7 @@ def plot_experiments(df, args, max_subplot=20, task_list_map=None):
             color_list=parse_style_list(args.color),
             linestyle_list=parse_style_list(args.linestyle),
             linewidth_list=parse_style_list(args.linewidth, cast=float),
+            marker_list=parse_style_list(args.marker),
             alpha_list=parse_style_list(args.alpha, cast=float),
             hatch_list=parse_style_list(args.hatch),
             logo_list=parse_style_list(args.logo),
@@ -2530,6 +2590,11 @@ if __name__ == "__main__":
     )
     parser.add_argument("--dpi", type=int, default=150)
     parser.add_argument(
+        "--format",
+        default="png",
+        help="File format of the saved figures (e.g. png, pdf).",
+    )
+    parser.add_argument(
         "--separate_legend",
         default=False,
         action="store_true",
@@ -2568,6 +2633,19 @@ if __name__ == "__main__":
         help=(
             "Whitespace-separated list of line widths, one per system (cycled). Applies "
             "to line plots only (e.g. RULER), not bars. Example: --linewidth '1 2 3 1 1 2'."
+        ),
+    )
+    parser.add_argument(
+        "--marker",
+        type=str,
+        default=None,
+        help=(
+            "Whitespace-separated list of matplotlib markers, one per system (cycled), "
+            "marking the level of each system (its final checkpoint) on curve plots "
+            "instead of the default star; 'none' keeps the star. The markers are also "
+            "shown in the legend, and the horizontal line of a single-checkpoint system "
+            "then takes its --linestyle ('-' stays dashed), so that the systems can be "
+            "told apart in black and white. Example: --marker 'none s ^ D v P X p'."
         ),
     )
     parser.add_argument(
