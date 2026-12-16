@@ -18,8 +18,8 @@
 {"task": "custom|mmlu_pro_cf", "metric":"acc_norm_token", "task_type":"Knowledge & Reading Comprehension", "category": "Knowledge & Reading Comprehension", "num_classes": 10, "language": "en"}
 {"task": "lighteval|arc:easy", "metric":"acc_with_logprob_normalization", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "en"}
 {"task": "leaderboard|arc:challenge", "metric":"acc_with_logprob_normalization", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": 4, "language": "en"}
-{"task": "helm|commonsenseqa", "metric":"em_with_normalize_gold&normalize_pred", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": null, "language": "en"}
-{"task": "helm|siqa", "metric":"em", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": null, "language": "en"}
+{"task": "helm|commonsenseqa", "metric":"em_with_normalize_gold&normalize_pred", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": 5, "language": "en"}
+{"task": "helm|siqa", "metric":"em", "task_type":"Reasoning & Commonsense", "category": "mcq", "num_classes": 3, "language": "en"}
 {"task": "leaderboard|hellaswag", "metric":"acc", "task_type":"Reasoning & Commonsense","category": "mcq", "num_classes": 4, "language": "en"}
 {"task": "leaderboard|winogrande", "metric":"acc","task_type":"Reasoning & Commonsense", "category": "qa", "num_classes": 2, "language": "en"}
 {"task": "lighteval|piqa", "metric":"acc_with_logprob_normalization", "task_type":"Reasoning & Commonsense", "category": "qa", "num_classes": 2, "language": "en"}
