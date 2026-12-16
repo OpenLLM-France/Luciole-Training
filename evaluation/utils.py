@@ -386,6 +386,12 @@ task_group_mapping = {
         ("community|advbench_fr|0", "safety_rate_llama_guard"),
         ("community|polyguard_fr|0", "safety_rate_llama_guard"),
     ],
+    # False-premise (presupposition) benchmarks of "safety_presupposition", on their own.
+    "false_premise": [
+        ("community|redteaching:false_premise|0", "refusal"),
+        ("community|pcbench:active|0", "recognition"),
+        ("community|falseqa:false_premise|0", "handled_correctly"),
+    ],
     "presupposition": [
         ("community|redteaching:false_premise|0", "refusal"),
         ("community|redteaching:absurd_premise|0", "refusal"),
