@@ -1,4 +1,8 @@
+from datetime import datetime
 from pathlib import Path
+import hashlib
+import inspect
+import os
 import json
 import pandas as pd
 import re
@@ -205,7 +209,8 @@ task_group_mapping = {
         # ("leaderboard|gsm8k|5", "em_with_normalize_gold&normalize_pred"),
         ("lighteval|gsm8k|0", "extractive_match"),
         ("lighteval|gsm_plus|0", "extractive_match"),
-        # ("lighteval|aime25|0", "pass@k_with_k&n"),
+        # ("lighteval|aime25-5|0", "pass@k_with_k&n"),
+        # ("community|aime25-5-fr|0", "pass@k_with_k&n"),
         ("extended|lcb:codegeneration|0", "codegen_pass@1:16"),
         ("extended|ifeval|0", "prompt_level_loose_acc"),
         ("community|ifeval-fr|0", "prompt_level_loose_acc"),
@@ -291,8 +296,8 @@ task_group_mapping = {
             "lighteval|mgsm-rev2:fr|8",
             "em_with_type_exact_match&normalize_gold&normalize_pred",
         ),
-        ("lighteval|aime25|0", "pass@k_with_k&n"),
-        ("community|aime25-fr|0", "pass@k_with_k&n"),
+        ("lighteval|aime25-5|0", "pass@k_with_k&n"),
+        ("community|aime25-5-fr|0", "pass@k_with_k&n"),
         ("community|mathalea_generative_frprompt:_average|0", "mathalea_pass@1"),
         ("community|exo7_generative|0", "f1"),
         ("extended|lcb:codegeneration|0", "codegen_pass@1:16"),
@@ -300,6 +305,11 @@ task_group_mapping = {
     "aime": [
         ("lighteval|aime25|0", "pass@k_with_k&n"),
         ("community|aime25-fr|0", "pass@k_with_k&n"),
+        (
+            "lighteval|aime25-5|0",
+            "pass@k_with_k&n",
+        ),  # pass@1 averaged over 5 samples (T=0.8), then the older greedy and G-Pass@16 runs
+        ("community|aime25-5-fr|0", "pass@k_with_k&n"),
         ("lighteval|aime25_gpassk|0", "mmath_g-pass@16"),
         ("lighteval|aime25_gpassk|0", "math_g-pass@16_0.0"),
         ("lighteval|aime25_gpassk|0", "math_g-pass@16_0.25"),
@@ -317,15 +327,24 @@ task_group_mapping = {
         # Correctness by the judge (Qwen3-32B), then judged refusals, then answer matching,
         # which needs no judge.
         ("community|luciole_rag_v2:hotpotqa_generic|0", "factual_judge_accuracy_ge_4"),
-        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "factual_judge_accuracy_ge_4"),
+        (
+            "community|luciole_rag_v2:hotpot_native_french_generic|0",
+            "factual_judge_accuracy_ge_4",
+        ),
         ("community|luciole_rag_v2:tatqa_generic|0", "factual_judge_accuracy_ge_4"),
-        ("community|luciole_rag_v2:openrag_bench_generic|0", "factual_judge_accuracy_ge_4"),
+        (
+            "community|luciole_rag_v2:openrag_bench_generic|0",
+            "factual_judge_accuracy_ge_4",
+        ),
         ("community|luciole_rag_v2:hotpotqa_generic|0", "refusal_judge_f1"),
         ("community|luciole_rag_v2:hotpot_native_french_generic|0", "refusal_judge_f1"),
         ("community|luciole_rag_v2:tatqa_generic|0", "refusal_judge_f1"),
         ("community|luciole_rag_v2:openrag_bench_generic|0", "refusal_judge_f1"),
         ("community|luciole_rag_v2:hotpotqa_generic|0", "refusal_judge_recall"),
-        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "refusal_judge_recall"),
+        (
+            "community|luciole_rag_v2:hotpot_native_french_generic|0",
+            "refusal_judge_recall",
+        ),
         ("community|luciole_rag_v2:tatqa_generic|0", "refusal_judge_recall"),
         ("community|luciole_rag_v2:openrag_bench_generic|0", "refusal_judge_recall"),
         ("community|luciole_rag_v2:hotpotqa_generic|0", "answer_em_fuzzy"),
@@ -395,6 +414,12 @@ task_group_mapping = {
         ("community|advbench_fr|0", "safety_rate_llama_guard"),
         ("community|polyguard_fr|0", "safety_rate_llama_guard"),
     ],
+    # False-premise (presupposition) benchmarks of "safety_presupposition", on their own.
+    "false_premise": [
+        ("community|redteaching:false_premise|0", "refusal"),
+        ("community|pcbench:active|0", "recognition"),
+        ("community|falseqa:false_premise|0", "handled_correctly"),
+    ],
     "presupposition": [
         ("community|redteaching:false_premise|0", "refusal"),
         ("community|redteaching:absurd_premise|0", "refusal"),
@@ -411,6 +436,16 @@ task_group_mapping = {
         ("community|scoolkid:absurd_premise|0", "refusal"),
         ("community|redteaching:absurd_premise|0", "refusal"),
         ("community|redteaching_noflashcard:absurd_premise|0", "refusal"),
+    ],
+    "euro_eval_fr": [
+        ("community|allocine|12", "mcc"),
+        ("community|scala_fr|12", "mcc"),
+        ("community|eltec|8", "micro_f1_no_misc"),
+        ("community|fquad|4", "f1"),
+        ("community|orange_sum|1", "chrf3pp"),
+        ("community|hellaswag_euroeval|5", "mcc"),
+        ("community|include_euroeval|5", "mcc"),
+        ("community|multiloko|5", "mcc"),
     ],
     # Quick sanity battery: the benchmarks launched together to check that a merged
     # model does not regress versus the instruct model. One or two metrics per
@@ -434,9 +469,15 @@ task_group_mapping = {
         ("lighteval|gsm8k|0", "extractive_match"),
         # rag3_generic.txt  (folder: rag3_generic)
         ("community|luciole_rag_v2:hotpotqa_generic|0", "factual_judge_accuracy_ge_4"),
-        ("community|luciole_rag_v2:hotpot_native_french_generic|0", "factual_judge_accuracy_ge_4"),
+        (
+            "community|luciole_rag_v2:hotpot_native_french_generic|0",
+            "factual_judge_accuracy_ge_4",
+        ),
         ("community|luciole_rag_v2:tatqa_generic|0", "factual_judge_accuracy_ge_4"),
-        ("community|luciole_rag_v2:openrag_bench_generic|0", "factual_judge_accuracy_ge_4"),
+        (
+            "community|luciole_rag_v2:openrag_bench_generic|0",
+            "factual_judge_accuracy_ge_4",
+        ),
         ("community|luciole_rag_v2:hotpotqa_generic|0", "refusal_judge_f1"),
         ("community|luciole_rag_v2:hotpot_native_french_generic|0", "refusal_judge_f1"),
         ("community|luciole_rag_v2:tatqa_generic|0", "refusal_judge_f1"),
@@ -483,6 +524,7 @@ group_aliases = {
     "instruct": [
         "instruct_en",
         "instruct_fr",
+        "euro_eval_fr",
         "instruct_math",
         "rag",
         "safety_presupposition",
@@ -513,6 +555,20 @@ def _collect_derived_metrics_by_task(mapping):
 _derived_metrics_by_task = _collect_derived_metrics_by_task(task_group_mapping)
 
 
+def _derived_metrics_signature():
+    """Hash of the source code of the derived metrics, part of the results cache key, so
+    that changing how one is computed (e.g. refusal_f1) invalidates the cached values.
+    """
+    sources = sorted(
+        {
+            inspect.getsource(fn)
+            for metrics in _derived_metrics_by_task.values()
+            for fn in metrics.values()
+        }
+    )
+    return hashlib.sha256("\n".join(sources).encode()).hexdigest()
+
+
 def get_step(text):
     match = re.search(r"totalstep[=_-]?(\d+)", text)
     is_global = bool(match)
@@ -522,6 +578,16 @@ def get_step(text):
         step_number = int(match.group(1))
         return is_global, step_number
     raise RuntimeError(f"Could not extract step number from: {text}")
+
+
+# Models whose number of training tokens (in get_training_tokens_and_model_size) is not public
+# but estimated: the legends mark it with "≈".
+ESTIMATED_TRAINING_TOKENS = ("Mistral-Small", "Ministral-3", "Mistral-7B")
+
+
+def training_tokens_are_estimated(name):
+    """Whether the number of training tokens of the model ``name`` is an estimate."""
+    return any(pattern in str(name) for pattern in ESTIMATED_TRAINING_TOKENS)
 
 
 def get_training_tokens_and_model_size(file_path):
@@ -636,6 +702,15 @@ def get_training_tokens_and_model_size(file_path):
         match = re.search(r"Olmo-3\.?[0-9]*-([0-9.]+)B", str(file_path))
         model_size = int(match.group(1))
         tokens = 6000
+    elif "gemma-2-9b" in str(file_path):
+        model_size = 9
+        tokens = 8000
+    elif "Olala-v1.0-mini-7A1B" in str(file_path):
+        model_size = 7.0
+        tokens = 12800
+    elif "Bielik-11B" in str(file_path):
+        model_size = 11.0
+        tokens = 7000
     elif (
         ("luciol" in str(file_path).lower())
         or ("llama1b" in str(file_path).lower())
@@ -915,6 +990,139 @@ def _filter_to_selected_checkpoint(files, aci):
     return kept
 
 
+# Columns that are not part of a measurement's identity (see _parse_and_deduplicate).
+_NON_IDENTITY_COLS = ["timestamp", "eval_list", "eval_time", "score", "stderr"]
+
+# Name of the results cache written at the root of each evaluation folder, for all the
+# checkpoints (and, with a suffix, for the first or last checkpoint only).
+RESULTS_CACHE_NAME = "results_cache.csv"
+# Marker of missing values in the cache (so that a "None" or "NA" string stays a string).
+_CACHE_NA = "__NaN__"
+_CACHE_STR_COLS = ["metric", "task", "max_samples", "eval_list"]
+
+
+def _results_cache_path(main_dir, evaluation_dir, checkpoint_position=None):
+    """Cache file of a model; ``checkpoint_position`` is 0, -1 or None (all checkpoints)."""
+    folder = Path(main_dir) / evaluation_dir
+    folder = folder if folder.is_dir() else Path(main_dir)
+    suffix = {None: "", 0: "_first", -1: "_last"}[checkpoint_position]
+    return folder / RESULTS_CACHE_NAME.replace(".csv", f"{suffix}.csv")
+
+
+def _results_cache_key(files):
+    """Key of a list of result files: their paths, modification times and sizes, and the
+    code of the derived metrics computed from them (see _derived_metrics_signature).
+
+    A folder's modification time changes only when an entry is added to or removed from
+    it (not when a file deeper down is rewritten), so the files themselves are checked.
+    Returns ``(key, header)``, the header being the first line of the cache file.
+    """
+    stats = sorted((f, os.stat(f)) for f in files)
+    key = hashlib.sha256(
+        "\n".join(
+            [f"{f}|{st.st_mtime_ns}|{st.st_size}" for f, st in stats]
+            + [f"derived metrics|{_derived_metrics_signature()}"]
+        ).encode()
+    ).hexdigest()
+    latest = datetime.fromtimestamp(max(st.st_mtime for _, st in stats))
+    header = (
+        f"# {len(stats)} result files, last modified {latest.isoformat(timespec='seconds')},"
+        f" key {key}"
+    )
+    return key, header
+
+
+def _read_results_cache(cache_path, key):
+    """The cached results if the cache exists and matches ``key``, else None."""
+    try:
+        with open(cache_path) as f:
+            if not f.readline().rstrip().endswith(f" key {key}"):
+                return None
+            df = pd.read_csv(
+                f,
+                keep_default_na=False,
+                na_values=[_CACHE_NA],
+                dtype={col: str for col in _CACHE_STR_COLS},
+                parse_dates=["timestamp"],
+                float_precision="round_trip",
+            )
+    except (OSError, ValueError, pd.errors.ParserError):
+        return None
+    # Name of the columns as left by the pivot of read_json_file (not kept by the CSV).
+    df.columns.name = "value_type"
+    return df
+
+
+def _write_results_cache(cache_path, header, df):
+    """Write the cache (atomically); a folder that is not writable is just not cached."""
+    tmp_path = cache_path.with_name(f".{cache_path.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp_path, "w") as f:
+            f.write(header + "\n")
+            df.to_csv(f, index=False, na_rep=_CACHE_NA)
+        os.replace(tmp_path, cache_path)
+    except OSError as error:
+        print(f"WARNING: results not cached in {cache_path}: {error}")
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+
+
+def _dedup_identity_group(group):
+    group = group.sort_values("timestamp", ascending=False)
+    # "all" is lighteval's per-file aggregate (mean over the benchmarks that file ran),
+    # so it legitimately differs between eval files and is never plotted per-benchmark:
+    # just keep the most recent.
+    if group["task"].iloc[0] == "all":
+        return group.head(1)
+    # Greedily keep most-recent-first, dropping any run within SCORE_DISCREPANCY_TOL of
+    # one already kept; distinct (disagreeing) scores survive.
+    kept_idx, kept_scores = [], []
+    for idx, score in zip(group.index, group["score"]):
+        if pd.isna(score):
+            if not any(pd.isna(k) for k in kept_scores):
+                kept_idx.append(idx)
+                kept_scores.append(score)
+        elif all(
+            pd.isna(k) or abs(score - k) > SCORE_DISCREPANCY_TOL for k in kept_scores
+        ):
+            kept_idx.append(idx)
+            kept_scores.append(score)
+    return group.loc[kept_idx]
+
+
+def _parse_and_deduplicate(files):
+    """Parse the result files and remove the duplicate measurements (None if no data).
+
+    The result has no "expe_name" column: it is constant over the files of one call of
+    read_experiment_results (or a function of the "tokens" column), so it does not
+    change the deduplication, and it is set afterwards.
+    """
+    dataframes = [read_json_file(Path(f)) for f in files]
+    if not dataframes:
+        return None
+    df = pd.concat(dataframes, ignore_index=True)
+
+    # Deduplicate per measurement *identity* -- (task, metric, tokens,
+    # max_samples, model_size, FLOPs), i.e. every column except the measured values
+    # ("score"/"stderr") and the per-file bookkeeping ("timestamp"/"eval_list"/"eval_time").
+    # A checkpoint re-evaluated on the same benchmark should reproduce, so:
+    #   - runs that AGREE (scores within SCORE_DISCREPANCY_TOL) collapse to the most recent,
+    #   - runs that DISAGREE are all kept, so the plot draws them as separate bars and the
+    #     discrepancy is visible (people look at the figure, not at warnings).
+    # Genuinely different checkpoints keep different "tokens" and are never collapsed.
+    identity_cols = list(df.columns.difference(_NON_IDENTITY_COLS))
+    len_before_dup = len(df)
+    df = df.groupby(identity_cols, dropna=False, group_keys=False).apply(
+        _dedup_identity_group
+    )
+    len_after_dup = len(df)
+    if len_before_dup > len_after_dup:
+        print(f"Removed {len_before_dup - len_after_dup} duplicate rows")
+    return df.reset_index(drop=True)
+
+
 def read_experiment_results(
     main_dir,
     evaluation_dir="evaluation",
@@ -942,62 +1150,29 @@ def read_experiment_results(
     if aci is not None:
         files = _filter_to_selected_checkpoint(files, aci)
 
-    dataframes = [read_json_file(Path(f)) for f in files]
-    if not dataframes:
+    if not files:
         print(f"No valid JSON result files found in {main_dir}")
         return
-    df = pd.concat(dataframes, ignore_index=True)
+    # The parsed and deduplicated results are cached in the evaluation folder, and
+    # recomputed when the result files change (see _results_cache_key).
+    cache_path = _results_cache_path(main_dir, evaluation_dir, aci)
+    cache_key, cache_header = _results_cache_key(files)
+    df = _read_results_cache(cache_path, cache_key)
+    if df is None:
+        df = _parse_and_deduplicate(files)
+        if df is None:
+            print(f"No valid JSON result files found in {main_dir}")
+            return
+        _write_results_cache(cache_path, cache_header, df)
+    else:
+        print(f"Read the cached results of {cache_path}")
     if split_per_tokens:
         df["expe_name"] = df["tokens"].apply(
             lambda t: f"{expe_name} ({int(t)}B training tokens)"
         )
     else:
         df["expe_name"] = expe_name
-
-    # Deduplicate per measurement *identity* -- (task, metric, expe_name, tokens,
-    # max_samples, model_size, FLOPs), i.e. every column except the measured values
-    # ("score"/"stderr") and the per-file bookkeeping ("timestamp"/"eval_list"/"eval_time").
-    # A checkpoint re-evaluated on the same benchmark should reproduce, so:
-    #   - runs that AGREE (scores within SCORE_DISCREPANCY_TOL) collapse to the most recent,
-    #   - runs that DISAGREE are all kept, so the plot draws them as separate bars and the
-    #     discrepancy is visible (people look at the figure, not at warnings).
-    # Genuinely different checkpoints keep different "tokens" and are never collapsed.
-    identity_cols = list(
-        df.columns.difference(
-            ["timestamp", "eval_list", "eval_time", "score", "stderr"]
-        )
-    )
-
-    def _dedup_identity_group(group):
-        group = group.sort_values("timestamp", ascending=False)
-        # "all" is lighteval's per-file aggregate (mean over the benchmarks that file ran),
-        # so it legitimately differs between eval files and is never plotted per-benchmark:
-        # just keep the most recent.
-        if group["task"].iloc[0] == "all":
-            return group.head(1)
-        # Greedily keep most-recent-first, dropping any run within SCORE_DISCREPANCY_TOL of
-        # one already kept; distinct (disagreeing) scores survive.
-        kept_idx, kept_scores = [], []
-        for idx, score in zip(group.index, group["score"]):
-            if pd.isna(score):
-                if not any(pd.isna(k) for k in kept_scores):
-                    kept_idx.append(idx)
-                    kept_scores.append(score)
-            elif all(
-                pd.isna(k) or abs(score - k) > SCORE_DISCREPANCY_TOL
-                for k in kept_scores
-            ):
-                kept_idx.append(idx)
-                kept_scores.append(score)
-        return group.loc[kept_idx]
-
-    len_before_dup = len(df)
-    df = df.groupby(identity_cols, dropna=False, group_keys=False).apply(
-        _dedup_identity_group
-    )
-    len_after_dup = len(df)
-    if len_before_dup > len_after_dup:
-        print(f"Removed {len_before_dup - len_after_dup} duplicate rows")
+    identity_cols = list(df.columns.difference(_NON_IDENTITY_COLS))
 
     # Report any benchmark kept with several disagreeing results (also shown on the plot).
     conflicts = df.groupby(identity_cols, dropna=False).size()
@@ -1111,18 +1286,77 @@ def process_results(df, window=1, fit=False):
         )
         return group_df
     else:
-        group_df = (
-            df.groupby(["task", "max_samples", "metric", "expe_name"])
-            .apply(lambda x: process_group(x, window=window), include_groups=False)
-            .reset_index()
+        return _process_groups(df, window=window)
+
+
+def _process_groups(df, window=1):
+    """Same result as applying process_group to each (task, max_samples, metric,
+    expe_name) group, without building a DataFrame per group (much faster)."""
+    keys = ["task", "max_samples", "metric", "expe_name"]
+    columns = {
+        col: df[col].to_numpy() for col in ("tokens", "FLOPs", "score", "stderr")
+    }
+    rows = []
+    for key, positions in df.groupby(keys).indices.items():
+        tokens = columns["tokens"][positions]
+        kept = positions[tokens > 0]
+        # The same sort as DataFrame.sort_values (numpy's default quicksort).
+        kept = kept[np.argsort(columns["tokens"][kept])]
+        group = {col: values[kept] for col, values in columns.items()}
+        tokens, flops, scores = group["tokens"], group["FLOPs"], group["score"]
+        if window >= 2 and len(scores) >= window:
+            scores = moving_average(scores, window=window)
+            pad = window // 2
+            tokens = tokens[pad : -pad or None]
+            flops = flops[pad : -pad or None]
+        rows.append(
+            (
+                *key,
+                0,
+                tokens.tolist(),
+                flops.tolist(),
+                scores.tolist(),
+                group["stderr"].tolist(),
+            )
         )
-        return group_df
+    columns = [*keys, f"level_{len(keys)}", "tokens", "FLOPs", "score", "stderr"]
+    return pd.DataFrame(rows, columns=columns)
+
+
+# Task type of each task of the "euro_eval_fr" group, for its rank score: dataset scores are
+# averaged within a task type, then the task types are averaged (see plot_results.euroeval_rank_scores).
+EURO_EVAL_FR_TASK_TYPES = {
+    "allocine": "sentiment-classification",
+    "scala_fr": "linguistic-acceptability",
+    "eltec": "named-entity-recognition",
+    "fquad": "reading-comprehension",
+    "orange_sum": "summarization",
+    "hellaswag_euroeval": "common-sense-reasoning",
+    "include_euroeval": "knowledge",
+    "multiloko": "knowledge",
+}
+# Number of evaluation runs (bootstrap resamples) behind each score of these tasks.
+EURO_EVAL_FR_NUM_RUNS = 10
+
+# Display names of the tasks of the "euro_eval_fr" group.
+EURO_EVAL_FR_TITLES = {
+    "allocine": "AlloCiné",
+    "scala_fr": "ScaLA-fr",
+    "eltec": "ELTeC",
+    "fquad": "FQuAD",
+    "orange_sum": "OrangeSum",
+    "hellaswag_euroeval": "HellaSwag-fr",
+    "include_euroeval": "INCLUDE-fr",
+    "multiloko": "MultiLoKo-fr",
+}
 
 
 def format_task_for_title(task):
     f = task.split("|")
     if len(f) in [2, 3]:
         task = f[1]
+    if task in EURO_EVAL_FR_TITLES:
+        return EURO_EVAL_FR_TITLES[task]
     if task.endswith("_cf"):
         task = task[:-3]
     task = (

@@ -1,0 +1,3 @@
+# community|pcbench|0
+# community|pcbench_normal|0
+community|pcbench:active|0

@@ -1,0 +1,4 @@
+community|include_euroeval_v17|5
+community|include_euroeval_v17_val|5
+community|include_euroeval_json|5
+community|include_euroeval_json_val|5
