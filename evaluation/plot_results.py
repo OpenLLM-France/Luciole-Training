@@ -12,6 +12,7 @@ from utils import (
     group_aliases,
     EURO_EVAL_FR_TASK_TYPES,
     EURO_EVAL_FR_NUM_RUNS,
+    training_tokens_are_estimated,
 )
 from agg_score import (
     CHANCE_CORRECTED_METRICS,
@@ -681,7 +682,10 @@ def _plot_curves(
                         _annotate_numbers(ax, X, Y, color)
                 else:
                     marker = (marker_map or {}).get(s["expe_name"]) or "*"
-                    full_label = label + f" ({X[0]:.3g}{format_unit(unit)})"
+                    approx = (
+                        "≈" if training_tokens_are_estimated(s["expe_name"]) else ""
+                    )
+                    full_label = label + f" ({approx}{X[0]:.3g}{format_unit(unit)})"
                     hline_style = "--"
                     if marker_map and linestyle not in (None, "-"):
                         hline_style = linestyle
@@ -1164,7 +1168,10 @@ def plot_aggregate(
     experiment_tasks = {}
 
     # Collect per-experiment normalized scores at each checkpoint
-    # expe_name -> {(tokens, xval) -> {"scores": [...], "tasks": set()}}
+    # expe_name -> {(tokens, xval) -> {"scores": {(task, metric): [...]}, "tasks": set()}}
+    # The scores are kept per benchmark: a benchmark evaluated several times at the same
+    # checkpoint (e.g. with and without a sample cap) is averaged first, so that it does
+    # not weigh more than the others in the average.
     # We track the contributing tasks per checkpoint (not just the scores) so we
     # can later keep only checkpoints that cover the full benchmark set.
     experiment_data = {}
@@ -1228,13 +1235,15 @@ def plot_aggregate(
                 key = (tokens_val, xval)
                 if key not in experiment_data[expe_name]:
                     experiment_data[expe_name][key] = {
-                        "scores": [],
+                        "scores": {},
                         "tasks": set(),
                         "raw": {},
                     }
                 if not euroeval:
                     norm_score = normalize_within_range(score_val, random_baseline, 1.0)
-                    experiment_data[expe_name][key]["scores"].append(norm_score)
+                    experiment_data[expe_name][key]["scores"].setdefault(
+                        (task, metric), []
+                    ).append(norm_score)
                 experiment_data[expe_name][key]["raw"][task] = (score_val, stderr_val)
                 experiment_data[expe_name][key]["tasks"].add((task, metric))
 
@@ -1270,7 +1279,7 @@ def plot_aggregate(
         }
         if complete:
             for (expe_name, key), rank in euroeval_rank_scores(complete).items():
-                experiment_data[expe_name][key]["scores"] = [rank]
+                experiment_data[expe_name][key]["scores"] = {"rank": [rank]}
 
     series = []
     for expe_name, data in experiment_data.items():
@@ -1293,7 +1302,10 @@ def plot_aggregate(
             {
                 "expe_name": expe_name,
                 "X": [k[1] for k in sorted_keys],
-                "Y": [np.mean(data[k]["scores"]) for k in sorted_keys],
+                "Y": [
+                    np.mean([np.mean(v) for v in data[k]["scores"].values()])
+                    for k in sorted_keys
+                ],
             }
         )
 

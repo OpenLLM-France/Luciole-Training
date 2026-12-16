@@ -532,6 +532,16 @@ def get_step(text):
     raise RuntimeError(f"Could not extract step number from: {text}")
 
 
+# Models whose number of training tokens (in get_training_tokens_and_model_size) is not public
+# but estimated: the legends mark it with "≈".
+ESTIMATED_TRAINING_TOKENS = ("Mistral-Small", "Ministral-3", "Mistral-7B")
+
+
+def training_tokens_are_estimated(name):
+    """Whether the number of training tokens of the model ``name`` is an estimate."""
+    return any(pattern in str(name) for pattern in ESTIMATED_TRAINING_TOKENS)
+
+
 def get_training_tokens_and_model_size(file_path):
     if "OLMo-2-0425-1B" in str(file_path):
         match = re.search(r"-tokens([0-9.]+)B", str(file_path))
