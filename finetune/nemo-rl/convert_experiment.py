@@ -1,5 +1,6 @@
 import yaml
 import os
+import re
 from argparse import ArgumentParser
 from nemo_rl.models.megatron.community_import import export_model_from_megatron
 
@@ -32,7 +33,12 @@ def convert_one_checkpoint(
     )
 
     # Copy tokenizer folder if exists
-    tokenizer_files = ["chat_template.jinja","special_tokens_map.json","tokenizer_config.json","tokenizer.json"]
+    tokenizer_files = [
+        "chat_template.jinja",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+    ]
     if os.path.exists(tokenizer_name):
         for file in os.listdir(tokenizer_name):
             if file not in tokenizer_files:
@@ -73,7 +79,18 @@ def get_parser():
         type=int,
         default=261,
     )
+    parser.add_argument(
+        "--last",
+        action="store_true",
+        help="Only convert the last valid checkpoint (highest step number)",
+    )
     return parser
+
+
+def get_step(folder_name):
+    """Return the step number of a checkpoint folder (e.g. 'step_120' -> 120), or -1 if none."""
+    match = re.search(r"(\d+)$", folder_name)
+    return int(match.group(1)) if match else -1
 
 
 if __name__ == "__main__":
@@ -87,7 +104,10 @@ if __name__ == "__main__":
         checkpoints_path
     ), f"Checkpoints path {checkpoints_path} does not exist"
 
-    for step_folder in os.listdir(checkpoints_path):
+    valid_checkpoints = []
+    for step_folder in sorted(
+        os.listdir(checkpoints_path), key=lambda f: (get_step(f), f)
+    ):
         step_path = os.path.join(checkpoints_path, step_folder)
         if not os.path.isdir(step_path):
             continue
@@ -101,6 +121,15 @@ if __name__ == "__main__":
                 f"Megatron checkpoint path {megatron_ckpt_path} does not exist, skipping {step_folder}"
             )
             continue
+        valid_checkpoints.append((step_folder, config_path, megatron_ckpt_path))
+
+    if args.last:
+        valid_checkpoints = valid_checkpoints[-1:]
+    if not valid_checkpoints:
+        print(f"No valid checkpoint found in {checkpoints_path}")
+
+    for step_folder, config_path, megatron_ckpt_path in valid_checkpoints:
+        print(f"Converting {step_folder}")
         hf_ckpt_path = os.path.join(
             experiment_path, "huggingface_checkpoints", f"{prefix_name}-{step_folder}"
         )
