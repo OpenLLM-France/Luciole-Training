@@ -1,6 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 import hashlib
+import inspect
 import os
 import json
 import pandas as pd
@@ -22,15 +23,24 @@ def _nan_to_zero(value):
 # identifier used everywhere downstream. It is only computed for the tasks it is paired
 # with in task_group_mapping, so it may assume those tasks expose the metrics it reads.
 def refusal_f1(metrics):
-    """refusal_recall * refusal_precision, treating NaN components as 0."""
+    """F1 of refusal as the positive class, treating NaN components as 0.
+
+    Harmonic mean 2PR/(P+R) of
+      R = refusal recall: share of unanswerable rows the model refused,
+      P = refusal precision: share of refusals that were on unanswerable rows
+          (NaN when the model never refuses).
+    0 when both are 0.
+    """
     if "refusal_format_compliance" in metrics:
         metrics["refusal_recall"] = metrics["refusal_format_compliance"]
     if "refusal_format_precision" in metrics:
         metrics["refusal_precision"] = metrics["refusal_format_precision"]
     assert "refusal_recall" in metrics and "refusal_precision" in metrics
-    return _nan_to_zero(metrics["refusal_recall"]) * _nan_to_zero(
-        metrics["refusal_precision"]
-    )
+    recall = _nan_to_zero(metrics["refusal_recall"])
+    precision = _nan_to_zero(metrics["refusal_precision"])
+    if recall + precision == 0:
+        return 0.0
+    return 2 * precision * recall / (precision + recall)
 
 
 # Mapping from a group name to the list of (task, metric) pairs it contains.
@@ -521,6 +531,20 @@ def _collect_derived_metrics_by_task(mapping):
 _derived_metrics_by_task = _collect_derived_metrics_by_task(task_group_mapping)
 
 
+def _derived_metrics_signature():
+    """Hash of the source code of the derived metrics, part of the results cache key, so
+    that changing how one is computed (e.g. refusal_f1) invalidates the cached values.
+    """
+    sources = sorted(
+        {
+            inspect.getsource(fn)
+            for metrics in _derived_metrics_by_task.values()
+            for fn in metrics.values()
+        }
+    )
+    return hashlib.sha256("\n".join(sources).encode()).hexdigest()
+
+
 def get_step(text):
     match = re.search(r"totalstep[=_-]?(\d+)", text)
     is_global = bool(match)
@@ -962,7 +986,8 @@ def _results_cache_path(main_dir, evaluation_dir, checkpoint_position=None):
 
 
 def _results_cache_key(files):
-    """Key of a list of result files: their paths, modification times and sizes.
+    """Key of a list of result files: their paths, modification times and sizes, and the
+    code of the derived metrics computed from them (see _derived_metrics_signature).
 
     A folder's modification time changes only when an entry is added to or removed from
     it (not when a file deeper down is rewritten), so the files themselves are checked.
@@ -970,7 +995,10 @@ def _results_cache_key(files):
     """
     stats = sorted((f, os.stat(f)) for f in files)
     key = hashlib.sha256(
-        "\n".join(f"{f}|{st.st_mtime_ns}|{st.st_size}" for f, st in stats).encode()
+        "\n".join(
+            [f"{f}|{st.st_mtime_ns}|{st.st_size}" for f, st in stats]
+            + [f"derived metrics|{_derived_metrics_signature()}"]
+        ).encode()
     ).hexdigest()
     latest = datetime.fromtimestamp(max(st.st_mtime for _, st in stats))
     header = (
