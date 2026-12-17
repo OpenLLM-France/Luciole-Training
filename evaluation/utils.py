@@ -493,6 +493,37 @@ task_group_mapping["finetune_no_mcq"] = [
 ]
 
 
+# luciole_rag version 2 (luciole_rag_v2_generic.txt), not comparable with version 1
+# ("rag", "quick"): "rag_v2" plots it under its own name, so that switching a figure to
+# version 2 is an explicit choice. Judge metrics carry the judge's name
+# (Qwen3-32B, lighteval's default judge for luciole_rag_v2).
+_LUCIOLE_RAG_V2_JUDGE = "qwen3_32b"
+_LUCIOLE_RAG_V2_TASKS = [
+    f"community|luciole_rag_v2:{subset}_generic|0"
+    for subset in ("hotpotqa", "hotpot_native_french", "tatqa", "openrag_bench")
+]
+_LUCIOLE_RAG_V2_ACCURACY = f"factual_judge_accuracy_ge_4_{_LUCIOLE_RAG_V2_JUDGE}"
+_LUCIOLE_RAG_V2_REFUSAL_F1 = f"refusal_judge_f1_{_LUCIOLE_RAG_V2_JUDGE}"
+_LUCIOLE_RAG_V2_REFUSAL_RECALL = f"refusal_judge_recall_{_LUCIOLE_RAG_V2_JUDGE}"
+
+# "rag" with luciole_rag v2: the judge's accuracy (score 4 or 5 out of 5), the judged
+# refusal F1 and recall, and fuzzy answer matching, which needs no judge.
+task_group_mapping["rag_v2"] = [
+    (task, metric)
+    for metric in (
+        _LUCIOLE_RAG_V2_ACCURACY,
+        _LUCIOLE_RAG_V2_REFUSAL_F1,
+        _LUCIOLE_RAG_V2_REFUSAL_RECALL,
+        "answer_em_fuzzy",
+    )
+    for task in _LUCIOLE_RAG_V2_TASKS
+] + [
+    (task, metric)
+    for task, metric in task_group_mapping["rag"]
+    if not task.startswith("community|luciole_rag:")
+]
+
+
 # Group aliases for plotting: a single group name that expands to several groups (one
 # plot per group), exactly as if each listed group had been passed on the command line.
 # Used by plot_results.py to expand ``--group`` before plotting.

@@ -996,8 +996,15 @@ _METRIC_TITLE_KINDS = [
 ]
 
 
-# Metrics shown under a fixed name (the default heuristic would give "MICRO", "CHRF3PP").
-_METRIC_TITLES = {"micro_f1_no_misc": "F1 (no MISC)", "chrf3pp": "chrF++"}
+# Metrics shown under a fixed name (the default heuristic would give "MICRO", "CHRF3PP",
+# or nothing telling that the score comes from the RAG judge).
+_METRIC_TITLES = {
+    "micro_f1_no_misc": "F1 (no MISC)",
+    "chrf3pp": "chrF++",
+    "factual_judge_accuracy_ge_4_qwen3_32b": "Accuracy (judge)",
+    "refusal_judge_recall_qwen3_32b": "Refusal recall (judge)",
+    "refusal_judge_f1_qwen3_32b": "Refusal F1 (judge)",
+}
 
 
 def format_metric_for_title(metric):
@@ -1051,6 +1058,7 @@ def format_group_name_for_title(group_name):
         "instruct_fr": "French",
         "instruct_math": "Math & Code",
         "rag": "RAG",
+        "rag_v2": "RAG (luciole_rag v2)",
         "safety": "Safety",
         "safety_presupposition": "Safety & False Premise",
         "false_premise": "False Premise",
