@@ -13,7 +13,7 @@ for TASK in en gsm8k mixeval ifbench ifeval ifeval_fr gsm_plus aime live_code_be
     lighteval accelerate "model_name=Qwen/Qwen3-0.6B" tasks/${TASK}.txt
 done
 
-lighteval accelerate "model_name=Qwen/Qwen3-0.6B" tasks/luciole_rag_v2_generic.txt --max-samples 1
+LUCIOLE_RAG_USE_JUDGE=0 lighteval accelerate "model_name=Qwen/Qwen3-0.6B" tasks/luciole_rag_v2_generic.txt --max-samples 1
 
 for TASK in fr multilingual reasoning ; do
     lighteval accelerate "model_name=Qwen/Qwen3-0.6B" tasks/${TASK}.txt --custom-tasks lighteval.tasks.multilingual.tasks
