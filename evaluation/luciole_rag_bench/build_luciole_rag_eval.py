@@ -129,21 +129,21 @@ from community_tasks.luciole_rag_v2 import (  # noqa: E402
 )
 
 
-# Source rows: (repo, config, revision). The subsets in
-# Luciole_RAG_unformatted are byte-identical copies of the personal repo's;
-# hotpot_native_french is not published there. openrag_bench mixes licenses,
-# some non-commercial, so it lives in the private OpenRAG-Bench repo, pinned to
-# the commit that added required_index.
+# Source rows: (repo, config, revision). hotpotqa and tatqa stay at the commit
+# the published build read (tatqa changed after it). hotpot_native_french, the
+# 529 reviewed test questions of hotpotqa_fr_abstracts, was added later: its
+# rows are identical to those of the build's source (Mvanypersele/luciole_RAG
+# @ 5c051d70). openrag_bench mixes licenses, some non-commercial, so it lives in
+# the private OpenRAG-Bench repo, pinned to the commit that added required_index.
 _ORG_REPO = "OpenLLM-France/Luciole_RAG_unformatted"
 _ORG_REVISION = "d14e8a535a963a2910f5ca59b23845924a1b4734"
-_PERSONAL_REPO = "Mvanypersele/luciole_RAG"
-_PERSONAL_REVISION = "5c051d70aee38aceb590404dd85bfffc986d9d17"
+_ORG_NATIVE_FRENCH_REVISION = "0e9d2f1b2c515f8a88da920dfa6608499bedd690"
 SOURCE_DATASETS = {
     "hotpotqa": (_ORG_REPO, "hotpotqa", _ORG_REVISION),
     "hotpot_native_french": (
-        _PERSONAL_REPO,
+        _ORG_REPO,
         "hotpot_native_french",
-        _PERSONAL_REVISION,
+        _ORG_NATIVE_FRENCH_REVISION,
     ),
     "tatqa": (_ORG_REPO, "tatqa", _ORG_REVISION),
     "openrag_bench": (
