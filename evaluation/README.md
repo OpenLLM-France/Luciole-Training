@@ -75,7 +75,7 @@ Task files in `tasks/` define which benchmarks to run:
 
 You can create custom task files — one lighteval task per line.
 
-Finetune evaluation runs `rag3_generic` on four RAG subsets with Qwen3-32B as
+Finetune evaluation runs `luciole_rag_v2_generic` on four RAG subsets with Qwen3-32B as
 the local vLLM judge. Run both preload scripts above before submitting offline
 jobs, with Hugging Face access to `OpenLLM-France/Luciole_RAG_bench`.
 The judge uses a 16K context on an 80 GB GPU with thinking disabled by default

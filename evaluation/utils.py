@@ -360,7 +360,7 @@ task_group_mapping = {
         ("custom|longbench_musique|0", "qa_recall_score"),
         ("custom|longbench_2wikimqa|0", "qa_recall_score"),
     ],
-    # luciole_rag version 1 (rag2.txt), for runs made before rag3: not comparable with "rag".
+    # luciole_rag version 1 (rag2.txt), for runs made before luciole_rag_v2: not comparable with "rag".
     "rag_v1": [
         ("community|luciole_rag:hotpotqa|0", "answer_em_fuzzy"),
         ("community|luciole_rag:tatqa|0", "answer_em_fuzzy"),
@@ -450,7 +450,7 @@ task_group_mapping = {
     # Quick sanity battery: the benchmarks launched together to check that a merged
     # model does not regress versus the instruct model. One or two metrics per
     # benchmark, reusing the metrics already defined above. Mirrors the task files
-    # rag3_generic.txt, presupposition.txt, fr_cf.txt and gsm8k_lighteval.txt, plus RULER at
+    # luciole_rag_v2_generic.txt, presupposition.txt, fr_cf.txt and gsm8k_lighteval.txt, plus RULER at
     # a single context length (4096), which plots as bars (single x per model).
     "quick": [
         # RULER at context length 4096  (folder: ruler_4096)
@@ -467,7 +467,7 @@ task_group_mapping = {
         ("community|pcbench:active|0", "recognition"),
         # gsm8k_lighteval.txt  (folder: gsm8k_lighteval)
         ("lighteval|gsm8k|0", "extractive_match"),
-        # rag3_generic.txt  (folder: rag3_generic)
+        # luciole_rag_v2_generic.txt  (folder: luciole_rag_v2_generic)
         ("community|luciole_rag_v2:hotpotqa_generic|0", "factual_judge_accuracy_ge_4"),
         (
             "community|luciole_rag_v2:hotpot_native_french_generic|0",

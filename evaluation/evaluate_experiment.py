@@ -330,7 +330,7 @@ def launch_evaluation(
     extra_args += lighteval_kwargs
 
     extra_env_vars = ""
-    if task_to_evaluate.stem == "rag3_generic":
+    if task_to_evaluate.stem == "luciole_rag_v2_generic":
         extra_env_vars += (
             "export LUCIOLE_RAG_USE_JUDGE=1\n"
             "export LUCIOLE_RAG_JUDGE_BACKEND=vllm\n"
