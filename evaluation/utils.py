@@ -48,19 +48,24 @@ def refusal_f1(metrics):
 # (rather than in plot_results) so it can also serve as the registry of known
 # benchmarks used to restore suite prefixes dropped by newer lighteval versions.
 task_group_mapping = {
+    # Base-model groups (en, fr, multilingual): benchmarks ordered by skill (see TASK_CATEGORIES).
     "en": [
-        ("lighteval|openbookqa|0", "acc_with_logprob_normalization"),
+        # Knowledge
         ("lighteval|triviaqa|0", "em_with_strip_strings&normalize_pred"),
-        # ("custom|mmlu_pro_cf|0", "acc_norm_token"),
-        # ("lighteval|mmlu_pro|5", "extractive_match"),
+        ("custom|mmlu_pro_cf|0", "acc_norm_token"),
+        # Science
         ("lighteval|arc:easy|0", "acc_with_logprob_normalization"),
         ("leaderboard|arc:challenge|0", "acc_with_logprob_normalization"),
+        ("lighteval|openbookqa|0", "acc_with_logprob_normalization"),
+        # Common sense
         ("helm|commonsenseqa|0", "em_with_normalize_gold&normalize_pred"),
         ("helm|siqa|0", "em"),
+        ("lighteval|piqa|0", "acc_with_logprob_normalization"),
         ("leaderboard|hellaswag|0", "acc"),
         ("leaderboard|winogrande|0", "acc"),
-        ("lighteval|piqa|0", "acc_with_logprob_normalization"),
+        # Math
         ("leaderboard|gsm8k|5", "em_with_normalize_gold&normalize_pred"),
+        # ("lighteval|mmlu_pro|5", "extractive_match"),
         # ("helm|boolq:_average|0", "em_with_type_exact_match"),
     ],
     "smollm": [
@@ -130,33 +135,39 @@ task_group_mapping = {
         ("lighteval|global_mmlu_all_eng_cf:_average|0", "acc_norm"),
     ],
     "fr": [
-        ("lighteval|fquadv2_fra|0", "exact_match_fra_prefix"),  # f1_fra ?
+        # Knowledge
         ("lighteval|mintaka_fra|0", "exact_match_fra_prefix"),  # f1_fra ?
         ("lighteval|global_mmlu_all_fra_cf:_average|0", "acc_norm"),
+        # Reading comprehension
+        ("lighteval|fquadv2_fra|0", "exact_match_fra_prefix"),  # f1_fra ?
         ("lighteval|belebele_fra_Latn_cf|0", "acc_norm"),
+        # Science
         ("lighteval|mlmm_arc_fra_cf:challenge|0", "acc_norm_token"),
+        # Common sense
         ("lighteval|mlmm_hellaswag_fra_cf|0", "acc_norm_token"),
         ("lighteval|xcodah_fra_cf|0", "acc_norm"),
         ("lighteval|xcsqa_fra_cf|0", "acc_norm_token"),
+        # Inference
         ("lighteval|xnli2.0_fra_cf|0", "acc_norm_token"),
     ],
     "multilingual": [
+        # Knowledge, then common sense; languages in the order of their ISO code.
+        ("lighteval|global_mmlu_all_ara_cf:_average|0", "acc_norm"),
         ("lighteval|global_mmlu_all_deu_cf:_average|0", "acc_norm"),
         ("lighteval|global_mmlu_all_spa_cf:_average|0", "acc_norm"),
         ("lighteval|global_mmlu_all_ita_cf:_average|0", "acc_norm"),
-        ("lighteval|global_mmlu_all_ara_cf:_average|0", "acc_norm"),
-        ("lighteval|global_mmlu_all_por_cf:_average|0", "acc_norm"),
         ("lighteval|global_mmlu_all_nld_cf:_average|0", "acc_norm"),
+        ("lighteval|global_mmlu_all_por_cf:_average|0", "acc_norm"),
         # ("lighteval|belebele_deu_Latn_cf|0", "acc_norm"),
         # ("lighteval|belebele_spa_Latn_cf|0", "acc_norm"),
         # ("lighteval|belebele_ita_Latn_cf|0", "acc_norm"),
         # ("lighteval|belebele_arb_Arab_cf|0", "acc_norm"),
         # ("lighteval|belebele_por_Latn_cf|0", "acc_norm"),
         # ("lighteval|belebele_nld_Latn_cf|0", "acc_norm"),
+        ("lighteval|mlmm_hellaswag_ara_cf|0", "acc_norm_token"),
         ("lighteval|mlmm_hellaswag_deu_cf|0", "acc_norm_token"),
         ("lighteval|mlmm_hellaswag_spa_cf|0", "acc_norm_token"),
         ("lighteval|mlmm_hellaswag_ita_cf|0", "acc_norm_token"),
-        ("lighteval|mlmm_hellaswag_ara_cf|0", "acc_norm_token"),
     ],
     "translation": [
         # ("lighteval|flores200:fra_Latn-eng_Latn|5", "bleu"),
@@ -529,6 +540,47 @@ def _collect_derived_metrics_by_task(mapping):
 
 
 _derived_metrics_by_task = _collect_derived_metrics_by_task(task_group_mapping)
+
+
+# Skill of each benchmark of the base-model groups, shown in the titles of the detailed figures.
+_KNOWLEDGE, _READING, _SCIENCE = "Knowledge", "Reading", "Science"
+_COMMON_SENSE, _MATH, _INFERENCE = "Common sense", "Math", "Inference"
+TASK_CATEGORIES = {
+    "en": {
+        "lighteval|triviaqa|0": _KNOWLEDGE,
+        "custom|mmlu_pro_cf|0": _KNOWLEDGE,
+        "lighteval|arc:easy|0": _SCIENCE,
+        "leaderboard|arc:challenge|0": _SCIENCE,
+        "lighteval|openbookqa|0": _SCIENCE,
+        "helm|commonsenseqa|0": _COMMON_SENSE,
+        "helm|siqa|0": _COMMON_SENSE,
+        "lighteval|piqa|0": _COMMON_SENSE,
+        "leaderboard|hellaswag|0": _COMMON_SENSE,
+        "leaderboard|winogrande|0": _COMMON_SENSE,
+        "leaderboard|gsm8k|5": _MATH,
+    },
+    "fr": {
+        "lighteval|mintaka_fra|0": _KNOWLEDGE,
+        "lighteval|global_mmlu_all_fra_cf:_average|0": _KNOWLEDGE,
+        "lighteval|fquadv2_fra|0": _READING,
+        "lighteval|belebele_fra_Latn_cf|0": _READING,
+        "lighteval|mlmm_arc_fra_cf:challenge|0": _SCIENCE,
+        "lighteval|mlmm_hellaswag_fra_cf|0": _COMMON_SENSE,
+        "lighteval|xcodah_fra_cf|0": _COMMON_SENSE,
+        "lighteval|xcsqa_fra_cf|0": _COMMON_SENSE,
+        "lighteval|xnli2.0_fra_cf|0": _INFERENCE,
+    },
+    "multilingual": {
+        **{
+            f"lighteval|global_mmlu_all_{lang}_cf:_average|0": _KNOWLEDGE
+            for lang in ["ara", "deu", "spa", "ita", "nld", "por"]
+        },
+        **{
+            f"lighteval|mlmm_hellaswag_{lang}_cf|0": _COMMON_SENSE
+            for lang in ["ara", "deu", "spa", "ita"]
+        },
+    },
+}
 
 
 def _derived_metrics_signature():

@@ -13,6 +13,7 @@ from utils import (
     EURO_EVAL_FR_TASK_TYPES,
     EURO_EVAL_FR_NUM_RUNS,
     training_tokens_are_estimated,
+    TASK_CATEGORIES,
 )
 from agg_score import (
     CHANCE_CORRECTED_METRICS,
@@ -1493,6 +1494,7 @@ def plot_list_of_tasks(
     marker_list=None,
     bar_group_map=None,
     legend_note=None,
+    task_categories=None,
     alpha_list=None,
     hatch_list=None,
     logo_list=None,
@@ -1705,7 +1707,7 @@ def plot_list_of_tasks(
                     spine.set_edgecolor("#888888")
                     spine.set_linewidth(1.5)
                 ax.set_title(
-                    "RULER" if hide_details else "Overall Performance (RULER)",
+                    "RULER" if hide_details else "Overall Performance on RULER",
                     fontsize=12,
                     fontweight="heavy",
                     # fontstyle="italic",
@@ -1839,6 +1841,7 @@ def plot_list_of_tasks(
                     marker_list=marker_list,
                     bar_group_map=bar_group_map,
                     legend_note=legend_note,
+                    task_categories=task_categories,
                     alpha_list=alpha_list,
                     suptitle=suptitle,
                     print_numbers=print_numbers,
@@ -1983,7 +1986,7 @@ def plot_list_of_tasks(
                 checkpoint_index=checkpoint_index,
                 title=title
                 if hide_details
-                else (f"Overall Performance ({title})" if title else None),
+                else (f"Overall Performance on {title}" if title else None),
                 print_numbers=print_numbers,
                 hatch_map=hatch_map,
                 linewidth_map=linewidth_map,
@@ -2046,6 +2049,12 @@ def plot_list_of_tasks(
             if repeated_titles[format_task_for_title(task)] > 1:
                 axes[ax_idx].set_title(
                     f"{format_task_for_title(task)} ({format_metric_for_title(metric)})"
+                )
+            # The skill of the benchmark (e.g. "Science: ARC easy"), for the groups that
+            # define one (TASK_CATEGORIES).
+            if task_categories and task in task_categories:
+                axes[ax_idx].set_title(
+                    f"{task_categories[task]}: {axes[ax_idx].get_title()}"
                 )
 
             ymax_val = _resolve_ymax(ymax, i)
@@ -2377,6 +2386,7 @@ def plot_experiments(df, args, max_subplot=20, task_list_map=None):
             marker_list=parse_style_list(args.marker),
             bar_group_map=getattr(args, "bar_group_map", None),
             legend_note=args.legend_note,
+            task_categories=TASK_CATEGORIES.get(g.partition("/")[0]),
             alpha_list=parse_style_list(args.alpha, cast=float),
             hatch_list=parse_style_list(args.hatch),
             logo_list=parse_style_list(args.logo),
