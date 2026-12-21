@@ -540,6 +540,7 @@ group_aliases = {
         "euro_eval_fr",
         "instruct_math",
         "rag",
+        "rag_v2",
         "safety_presupposition",
         # "safety",
         # "translation",
