@@ -9,6 +9,7 @@ from utils import (
     read_experiment_results,
     format_task_for_title,
     task_group_mapping,
+    aggregate_group_mapping,
     group_aliases,
     EURO_EVAL_FR_TASK_TYPES,
     EURO_EVAL_FR_NUM_RUNS,
@@ -108,6 +109,21 @@ def resolve_group(g):
         (task, metric.__name__ if callable(metric) else metric)
         for task, metric in selected
     ]
+
+
+# Default subplot layout (rows, cols) of some groups, when --rows_cols is not given:
+# "safety_pairs" shows its harmful tasks on a row and their harmless counterparts below.
+GROUP_ROWS_COLS = {"safety_pairs": (3, 4)}
+
+
+def resolve_aggregate(g):
+    """(task, metric) pairs averaged by the average of a group: those of
+    aggregate_group_mapping when the group has its own (e.g. the J of the safety pairs, for
+    "safety_pairs"), else the tasks of the group (resolve_group)."""
+    base = g.partition("/")[0]
+    if base in aggregate_group_mapping:
+        return list(aggregate_group_mapping[base])
+    return resolve_group(g)
 
 
 def format_expe_name_for_color(expe_name):
@@ -1006,6 +1022,9 @@ _METRIC_TITLES = {
     "refusal_j": "Refusal J",
     "qa_f1_score": "QA F1",
     "qa_recall_score": "QA Recall",
+    # Safety rate on a harmful set minus refusal rate on its harmless counterpart
+    # (utils.SAFETY_PAIRS).
+    "safety_j": "Safety J",
     "factual_judge_accuracy_ge_4_qwen3_32b": "Accuracy (judge)",
     "refusal_judge_recall_qwen3_32b": "Refusal recall (judge)",
     "refusal_judge_f1_qwen3_32b": "Refusal F1 (judge)",
@@ -1065,6 +1084,7 @@ def format_group_name_for_title(group_name):
         "rag": "RAG",
         "rag_v2": "RAG (luciole_rag v2)",
         "safety": "Safety",
+        "safety_pairs": "Safety",
         "safety_presupposition": "Safety & False Premise",
         "false_premise": "False Premise",
         "euro_eval_fr": "EuroEval (French)",
@@ -1263,7 +1283,8 @@ def plot_aggregate(
                         "raw": {},
                     }
                 if not euroeval:
-                    # A score below 0 (a negative MCC or refusal_j: worse than chance)
+                    # A score below 0 (a negative MCC, refusal_j or safety_j: worse than
+                    # chance)
                     # normalizes to 0, as in overall_average_scores.
                     norm_score = normalize_within_range(
                         max(score_val, min(0.0, random_baseline)), random_baseline, 1.0
@@ -1416,27 +1437,39 @@ def _draw_legend(
     # (figure legends accumulate natively).
     if not as_figure and ax_or_fig.get_legend() is not None:
         ax_or_fig.add_artist(ax_or_fig.get_legend())
-    # An axis legend has its cell(s): beyond LEGEND_MAX_ROWS entries, use columns.
+    # An axis legend has its cell(s): beyond LEGEND_MAX_ROWS entries, use columns, and add
+    # columns as long as the legend is taller than its cell (e.g. in a layout of 3 rows).
     ncol = 1 if as_figure else math.ceil(len(legend_dict) / LEGEND_MAX_ROWS)
-    leg = ax_or_fig.legend(
-        legend_dict.values(),
-        legend_dict.keys(),
-        title=title,
-        loc=loc,
-        bbox_to_anchor=bbox_to_anchor,
-        ncol=ncol,
-        fontsize=11,
-        title_fontsize=12,
-        frameon=True,
-        fancybox=True,
-        shadow=False,
-        edgecolor="#cccccc",
-        facecolor="white",
-        framealpha=0.9,
-        borderpad=1.0,
-        labelspacing=0.8,
-        handlelength=2.5,
-    )
+    while True:
+        leg = ax_or_fig.legend(
+            legend_dict.values(),
+            legend_dict.keys(),
+            title=title,
+            loc=loc,
+            bbox_to_anchor=bbox_to_anchor,
+            ncol=ncol,
+            fontsize=11,
+            title_fontsize=12,
+            frameon=True,
+            fancybox=True,
+            shadow=False,
+            edgecolor="#cccccc",
+            facecolor="white",
+            framealpha=0.9,
+            borderpad=1.0,
+            labelspacing=0.8,
+            handlelength=2.5,
+        )
+        if as_figure or ncol >= len(legend_dict):
+            break
+        renderer = ax_or_fig.figure.canvas.get_renderer()
+        if (
+            leg.get_window_extent(renderer).height
+            <= ax_or_fig.get_window_extent(renderer).height
+        ):
+            break
+        leg.remove()
+        ncol += 1
     leg.get_title().set_fontweight("bold")
     return leg
 
@@ -1518,6 +1551,7 @@ def plot_list_of_tasks(
     reference_names=None,
     show_rates=True,
     suptitle=None,
+    aggregate_tasks=None,
     print_numbers=False,
     ymax=None,
 ):
@@ -1849,6 +1883,7 @@ def plot_list_of_tasks(
                     dpi=dpi,
                     max_subplot=max_subplot,
                     add_aggregate=add_aggregate,
+                    aggregate_tasks=aggregate_tasks,
                     separate_legend=separate_legend,
                     rows_cols=rows_cols,
                     color_list=color_list,
@@ -1992,7 +2027,7 @@ def plot_list_of_tasks(
             plot_aggregate(
                 agg_ax,
                 df,
-                list_of_tasks_to_plot,
+                aggregate_tasks or list_of_tasks_to_plot,
                 color_map=color_map,
                 style_map=style_map,
                 xlog=xlog,
@@ -2196,7 +2231,7 @@ def overall_average_scores(df, groups, checkpoint_index=None):
             continue
         tasks = [
             (t, m)
-            for t, m in resolve_group(g)
+            for t, m in resolve_aggregate(g)
             if m not in ("bleu", "bleu_4", "metricx")
         ]
         # system -> (task, metric) -> scores (a benchmark can have several rows)
@@ -2366,6 +2401,11 @@ def plot_experiments(df, args, max_subplot=20, task_list_map=None):
                 and not args.hide_average
                 and len(list_of_tasks_to_plot) > 1
             )
+        aggregate_tasks = (
+            resolve_aggregate(g)
+            if add_aggregate and g.partition("/")[0] in aggregate_group_mapping
+            else None
+        )
         info_str = f"{'_xlog' if args.xlog else ''}{'_fit' if args.fit else ''}{'_flops' if args.unit == 'FLOPs' else ''}"
         info_str += "_average" if (args.hide_details and add_aggregate) else "_details"
         if args.plot_time:
@@ -2395,7 +2435,12 @@ def plot_experiments(df, args, max_subplot=20, task_list_map=None):
             # With --group_title the group name becomes the global figure title; the
             # aggregate subplot then keeps a plain "Overall Performance" (title=None).
             title=None if args.group_title else format_group_name_for_title(g),
-            rows_cols=args.rows_cols,
+            rows_cols=args.rows_cols
+            or (
+                GROUP_ROWS_COLS.get(g.partition("/")[0])
+                if add_aggregate and not args.hide_details
+                else None
+            ),
             color_list=parse_style_list(args.color),
             linestyle_list=parse_style_list(args.linestyle),
             linewidth_list=parse_style_list(args.linewidth, cast=float),
@@ -2409,6 +2454,7 @@ def plot_experiments(df, args, max_subplot=20, task_list_map=None):
             average_span=args.average_span,
             reference_names=getattr(args, "reference_names", None),
             show_rates=not args.hide_rates,
+            aggregate_tasks=aggregate_tasks,
             suptitle=(format_group_name_for_title(g) or g)
             if args.group_title
             else args.title,

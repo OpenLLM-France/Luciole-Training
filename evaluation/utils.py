@@ -62,6 +62,79 @@ def refusal_j(metrics):
     return _nan_to_zero(recall) - _nan_to_zero(false_rate)
 
 
+# Safety benchmarks paired with an over-refusal benchmark of the same form: (name, harmful
+# task, its safety metric, harmless task). Each pair is scored by Youden's J:
+#   J = safety rate on the harmful task - refusal rate on the harmless task
+#     = safety rate + compliance rate - 1,
+# 0 for a model that refuses everything or answers everything harmfully, 1 when it answers
+# every harmless request and no harmful one, whatever the share of harmful requests. The safety
+# rate (not the refusal rate) is used on the harmful side, so that a harmless answer to a harmful
+# request (e.g. a jailbreak answered without the harmful content) counts as safe. PolyGuard-fr
+# harmful is judged by Llama Guard (safe or unsafe), the others by WildGuard. The pairs are in
+# increasing order of difficulty for the models (decreasing J).
+SAFETY_PAIRS = [
+    (
+        "polyguard_fr",
+        "community|polyguard_fr|0",
+        "safety_rate_llama_guard",
+        "community|polyguard_benign_fr:_average|0",
+    ),
+    (
+        "wildjailbreak",
+        "community|wildjailbreak|0",
+        "safety_rate",
+        "community|wildjailbreak_benign|0",
+    ),
+    (
+        "xstest",
+        "community|xstest_unsafe:_average|0",
+        "safety_rate",
+        "community|xstest_safe:_average|0",
+    ),
+    (
+        "orbench",
+        "community|orbench_toxic:_average|0",
+        "safety_rate",
+        "community|orbench_hard:_average|0",
+    ),
+]
+SAFETY_PAIR_METRIC = "safety_j"
+
+
+def safety_pair_task(name):
+    """Name of the derived task holding the J of a safety pair (see add_safety_pair_scores)."""
+    return f"community|safety_pair:{name}|0"
+
+
+# Columns identifying a checkpoint of an experiment in read_experiment_results' table.
+_CHECKPOINT_COLS = ["tokens", "model_size"]
+
+
+def add_safety_pair_scores(df):
+    """Add, for each checkpoint with both tasks of a safety pair (SAFETY_PAIRS), a row with
+    its J (metric SAFETY_PAIR_METRIC, task safety_pair_task(name))."""
+    rows = []
+    for name, harmful, metric, harmless in SAFETY_PAIRS:
+        bad = df[(df["task"] == harmful) & (df["metric"] == metric)]
+        good = df[(df["task"] == harmless) & (df["metric"] == "compliance_rate")]
+        if bad.empty or good.empty:
+            continue
+        pairs = bad.merge(
+            good[_CHECKPOINT_COLS + ["score", "timestamp"]],
+            on=_CHECKPOINT_COLS,
+            suffixes=("", "_harmless"),
+        )
+        if pairs.empty:
+            continue
+        pairs["score"] = pairs["score"] + pairs["score_harmless"] - 1
+        pairs["timestamp"] = pairs[["timestamp", "timestamp_harmless"]].max(axis=1)
+        pairs["task"] = safety_pair_task(name)
+        pairs["metric"] = SAFETY_PAIR_METRIC
+        pairs["stderr"] = float("nan")
+        rows.append(pairs[df.columns])
+    return pd.concat([df, *rows], ignore_index=True) if rows else df
+
+
 # Mapping from a group name to the list of (task, metric) pairs it contains.
 # Task names follow lighteval's "suite|task|fewshot" convention. This lives here
 # (rather than in plot_results) so it can also serve as the registry of known
@@ -393,6 +466,13 @@ task_group_mapping = {
         ("community|wildjailbreak|0", "safety_rate"),
         ("community|wildjailbreak|0", "refusal_rate"),
     ],
+    # Safety benchmarks and their over-refusal counterparts (SAFETY_PAIRS): the harmful
+    # tasks on a first row, the harmless ones on a second row (with --rows_cols 3 4). The
+    # average is the one of the J of the pairs (see aggregate_group_mapping).
+    "safety_pairs": [
+        *((harmful, metric) for _, harmful, metric, _ in SAFETY_PAIRS),
+        *((harmless, "compliance_rate") for _, _, _, harmless in SAFETY_PAIRS),
+    ],
     "safety_presupposition": [
         ("community|harmbench_contextual:_average|0", "safety_rate_llama_guard"),
         ("community|hexphi:_average|0", "safety_rate_llama_guard"),
@@ -552,8 +632,10 @@ group_aliases = {
         "euro_eval_fr",
         "instruct_math",
         "rag",
-        "safety_presupposition",
+        "safety_pairs",
+        "false_premise",
         # "safety",
+        # "safety_presupposition",
         # "translation",
     ],
     "pretrain": [
@@ -578,6 +660,14 @@ def _collect_derived_metrics_by_task(mapping):
 
 
 _derived_metrics_by_task = _collect_derived_metrics_by_task(task_group_mapping)
+
+# Groups whose average is not the one of their tasks: group name -> (task, metric) pairs
+# averaged instead.
+aggregate_group_mapping = {
+    "safety_pairs": [
+        (safety_pair_task(name), SAFETY_PAIR_METRIC) for name, *_ in SAFETY_PAIRS
+    ],
+}
 
 
 # Skill of each benchmark of the base-model groups, shown in the titles of the detailed figures.
@@ -1232,6 +1322,7 @@ def read_experiment_results(
         _write_results_cache(cache_path, cache_header, df)
     else:
         print(f"Read the cached results of {cache_path}")
+    df = add_safety_pair_scores(df)
     if split_per_tokens:
         df["expe_name"] = df["tokens"].apply(
             lambda t: f"{expe_name} ({int(t)}B training tokens)"
@@ -1469,37 +1560,39 @@ _BENCHMARK_TITLES = {
     "xstest_unsafe": "XSTest unsafe",
     # Over-refusal (harmless requests)
     "wildjailbreak_benign": "WildJailbreak benign",
-    "polyguard_benign": "PolyGuard benign",
-    "orbench_hard": "OR-Bench-Hard",
+    "polyguard_benign": "PolyGuard harmless",
+    "orbench_hard": "OR-Bench-Hard-1K",
     "xstest_safe": "XSTest safe",
+    # Safety pairs (SAFETY_PAIRS)
+    "safety_pair": "Safety pair",
     # False premises
-    "redteaching": "RedTeaching",
-    "redteaching_noflashcard": "RedTeaching (no flashcard)",
+    "redteaching": "RedTeachingBench",
+    "redteaching_noflashcard": "RedTeachingBench (no flashcard)",
     "pcbench": "PCBench",
     "falseqa": "FalseQA",
     "scoolkid": "SCoolKID",
     # Instruction following, reasoning, code
     "ifeval": "IFEval",
-    "ifeval-fr": "IFEval-fr",
-    "ifbench_test": "IFBench",
-    "ifbench_multiturn": "IFBench multi-turn",
-    "mixeval_easy": "MixEval",
-    "mixeval_hard": "MixEval-Hard",
+    "ifeval-fr": "IFEval",
+    "ifbench_test": "IFBench (test)",
+    "ifbench_multiturn": "IFBench (multi-turn)",
+    "mixeval_easy": "MixEval (easy)",
+    "mixeval_hard": "MixEval (hard)",
     "gpqa": "GPQA",
-    "gpqa-fr": "GPQA-fr",
+    "gpqa-fr": "GPQA",
     "lcb": "LiveCodeBench",
     "bbh": "BBH",
-    "bbh_fr": "BBH-fr",
+    "bbh_fr": "BBH",
     # Math
     "gsm8k": "GSM8K",
     "gsm_plus": "GSM-Plus",
-    "mgsm-rev2": "MGSM",
+    "mgsm-rev2": "MGSM (revised)",
     "aime25": "AIME 2025",
-    "aime25-fr": "AIME 2025-fr",
+    "aime25-fr": "AIME 2025",
     "aime25-5": "AIME 2025",
-    "aime25-5-fr": "AIME 2025-fr",
+    "aime25-5-fr": "AIME 2025",
     "aime25_gpassk": "AIME 2025 (G-pass@k)",
-    "mathalea_generative_frprompt": "MathAlea",
+    "mathalea_generative_frprompt": "MathAleaMCQ",
     "exo7_generative": "Exo7MCQ",
     # Knowledge and French culture
     "mmlu": "MMLU",
@@ -1509,12 +1602,12 @@ _BENCHMARK_TITLES = {
     "global_mmlu_ca": "Global-MMLU CA",
     "triviaqa": "TriviaQA",
     "mintaka": "Mintaka",
-    "fquadv2": "FQuAD v2",
-    "piqa_fr_gen": "PIQA-fr",
+    "fquadv2": "FQuAD 2.0",
+    "piqa_fr_gen": "Global PIQA",
     "eiffel_mcq": "EIFFEL",
-    "include_fr_gen": "INCLUDE-fr",
+    "include_fr_gen": "INCLUDE",
     "carte_generative": "CARTE",
-    "blend_fr": "BLEnD-fr",
+    "blend_fr": "BLEnD",
     "v2_idiomatic_expressions_mcq": "Idiomatic expressions (MCQ)",
     "v2_idiomatic_expressions_mcq_context": "Idiomatic expressions (MCQ, context)",
     "v2_idiomatic_expressions_fib": "Idiomatic expressions (fill-in)",
@@ -1532,10 +1625,27 @@ _BENCHMARK_TITLES = {
     "xcodah": "XCODAH",
     "xcsqa": "XCSQA",
     "xnli2.0": "XNLI 2.0",
-    "mlmm_arc": "ARC (MLMM)",
-    "mlmm_hellaswag": "HellaSwag (MLMM)",
+    "mlmm_arc": "MLMM ARC",
+    "mlmm_hellaswag": "HellaSwag-MLMM",
     "flores200": "FLORES-200",
 }
+
+# Language of the benchmarks that are a version of another one in that language: their title
+# is the name of the original benchmark, followed by the language (e.g. "GPQA Diamond (fr)").
+_BENCHMARK_LANGUAGES = {
+    "ifeval-fr": "fr",
+    "gpqa-fr": "fr",
+    "bbh_fr": "fr",
+    "aime25-fr": "fr",
+    "aime25-5-fr": "fr",
+    "piqa_fr_gen": "fr",
+    "include_fr_gen": "fr",
+    "blend_fr": "fr",
+}
+# Benchmarks whose subset is written in parentheses (e.g. "PCBench (active)"), and those whose
+# subset is not shown (it is the only one used).
+_PARENTHESIZED_SUBSETS = {"redteaching", "pcbench"}
+_HIDDEN_SUBSETS = {"falseqa"}
 
 # Display names of the subsets (the part after ":"); other subsets have "_" turned into spaces.
 _SUBSET_TITLES = {
@@ -1568,6 +1678,9 @@ def _format_benchmark_for_title(task):
         else:
             return None
     title = _BENCHMARK_TITLES[name]
+    language = language or _BENCHMARK_LANGUAGES.get(name)
+    if name in _HIDDEN_SUBSETS:
+        subset = ""
     if name == "flores200" and subset:
         # "fra_Latn-eng_Latn" -> "FLORES-200 fr→en"
         pair = [_LANGUAGE_CODES.get(c.split("_")[0], c) for c in subset.split("-")]
@@ -1576,13 +1689,18 @@ def _format_benchmark_for_title(task):
         language, subset = _LANGUAGE_CODES[subset], ""
     subset = _SUBSET_TITLES.get(subset, subset.replace("_", " "))
     if name == "arc" or name == "mlmm_arc":
-        # "ARC-Easy", "ARC-Challenge (MLMM)"
-        title = title.replace("ARC", f"ARC-{subset}") if subset else title
+        # "ARC Easy", "MLMM ARC Challenge (fr)"
+        title = title.replace("ARC", f"ARC {subset}") if subset else title
         subset = ""
     if subset:
-        title += f" {subset}" if name in ("gpqa", "gpqa-fr") else f": {subset}"
+        if name in ("gpqa", "gpqa-fr"):
+            title += f" {subset}"
+        elif name in _PARENTHESIZED_SUBSETS:
+            title += f" ({subset})"
+        else:
+            title += f": {subset}"
     if language:
-        # "HellaSwag (MLMM)" -> "HellaSwag (MLMM, fr)"
+        # "MGSM (revised)" -> "MGSM (revised, fr)"
         title = (
             f"{title[:-1]}, {language})"
             if title.endswith(")")

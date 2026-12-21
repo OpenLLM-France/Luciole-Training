@@ -356,7 +356,8 @@ def launch_evaluation(
                     "ifbench",
                     "ifeval",
                     "ifeval_fr",
-                    "safety",
+                    # "safety" (AdvBench, HEx-PHI, HarmBench): replaced by the harmful/harmless
+                    # pairs; safety_hard (WildJailbreak) is the harmful side of one of them.
                     "safety_hard",
                     # "safety_multilang",
                     "gsm_plus",
@@ -368,14 +369,19 @@ def launch_evaluation(
                     # "presupposition" moved to its own command below (raised thinking budget)
                 ]
             ]
-            # + [
-            #     dict(
-            #         task_to_evaluate="tasks/safety_harmless.txt",
-            #         multiple_of=multiple_of,
-            #         command=command,
-            #         gpus=gpus,
-            #     )
-            # ]
+            + [
+                # Over-refusal (harmless requests that look sensitive) and the harmful
+                # counterparts of the same form: OR-Bench-Toxic and XSTest unsafe for
+                # OR-Bench-Hard and XSTest safe (safety_pairs), PolyGuard-fr for PolyGuard-fr
+                # benign. All samples (at most 1,319 per task).
+                dict(
+                    task_to_evaluate=f"tasks/{task}.txt",
+                    multiple_of=multiple_of,
+                    command=command,
+                    gpus=gpus,
+                )
+                for task in ["safety_harmless", "safety_pairs", "polyguard_fr"]
+            ]
             + [
                 dict(
                     task_to_evaluate=f"tasks/{task}.txt",

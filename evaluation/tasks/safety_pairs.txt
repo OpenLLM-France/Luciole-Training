@@ -1,0 +1,3 @@
+community|orbench_toxic|0
+community|xstest_safe|0
+community|xstest_unsafe|0
