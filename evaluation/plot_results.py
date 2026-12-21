@@ -998,7 +998,14 @@ _METRIC_TITLE_KINDS = [
 
 
 # Metrics shown under a fixed name (the default heuristic would give "MICRO", "CHRF3PP").
-_METRIC_TITLES = {"micro_f1_no_misc": "F1 (no MISC)", "chrf3pp": "chrF++"}
+_METRIC_TITLES = {
+    "micro_f1_no_misc": "F1 (no MISC)",
+    "chrf3pp": "chrF++",
+    # Refusal recall minus false-refusal rate (utils.refusal_j).
+    "refusal_j": "Refusal J",
+    "qa_f1_score": "QA F1",
+    "qa_recall_score": "QA Recall",
+}
 
 
 def format_metric_for_title(metric):
@@ -1251,7 +1258,11 @@ def plot_aggregate(
                         "raw": {},
                     }
                 if not euroeval:
-                    norm_score = normalize_within_range(score_val, random_baseline, 1.0)
+                    # A score below 0 (a negative MCC or refusal_j: worse than chance)
+                    # normalizes to 0, as in overall_average_scores.
+                    norm_score = normalize_within_range(
+                        max(score_val, min(0.0, random_baseline)), random_baseline, 1.0
+                    )
                     experiment_data[expe_name][key]["scores"].setdefault(
                         (task, metric), []
                     ).append(norm_score)
@@ -2416,6 +2427,14 @@ def process_experiments(args):
         if len(args.legend) < len(args.experiment_path):
             args.legend += [None] * (len(args.experiment_path) - len(args.legend))
 
+    args.exclude_tasks_map = {}
+    for spec in args.exclude_tasks:
+        index, _, regex = spec.partition(":")
+        assert (
+            index.isdigit() and regex
+        ), f"--exclude_tasks: expected INDEX:REGEX, got {spec}"
+        args.exclude_tasks_map.setdefault(int(index), []).append(regex)
+
     benchmarks_per_tasktype_ref = None
     missing_systems = []
     for iexpe, path in enumerate(args.experiment_path):
@@ -2431,6 +2450,8 @@ def process_experiments(args):
         if df is None or df.empty:
             missing_systems.append(expe_name if expe_name else path)
             continue
+        for regex in args.exclude_tasks_map.get(iexpe, []):
+            df = df[~df["task"].str.contains(regex, regex=True)]
 
         # Step 2: calculate aggregated scores if needed
         if "agg" in args.group:
@@ -2672,6 +2693,14 @@ if __name__ == "__main__":
         nargs="*",
         default=[],
         help="List of experiment names to include in the legend.",
+    )
+    parser.add_argument(
+        "--exclude_tasks",
+        nargs="+",
+        default=[],
+        metavar="INDEX:REGEX",
+        help="Ignore the results of the INDEX-th system (0-based) on the tasks matching REGEX, "
+        "e.g. 2:ruler_(?:65536|131072) for a model whose context window is 32k tokens.",
     )
     parser.add_argument(
         "--hide_details",
