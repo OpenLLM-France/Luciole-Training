@@ -330,6 +330,13 @@ def launch_evaluation(
     extra_args += lighteval_kwargs
 
     extra_env_vars = ""
+    if task_to_evaluate.stem.startswith("luciole_rag_v2"):
+        # lighteval sets the judge of luciole_rag_v2 (Qwen3-32B, thinking off); only size
+        # its engine here: the longest judge prompt is about 15K tokens.
+        extra_env_vars += (
+            "export LIGHTEVAL_JUDGE_GPU_MEM_UTIL=${LIGHTEVAL_JUDGE_GPU_MEM_UTIL:-0.95}\n"
+            "export LIGHTEVAL_JUDGE_MAX_MODEL_LEN=${LIGHTEVAL_JUDGE_MAX_MODEL_LEN:-16384}\n"
+        )
 
     # Gaperon sets head_dim explicitly in its config, which vLLM ignores (it
     # recomputes hidden_size // num_attention_heads) -> shape mismatch at load
