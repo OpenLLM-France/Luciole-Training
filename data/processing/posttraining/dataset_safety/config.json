@@ -1,0 +1,31 @@
+{
+    "completeness_model": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+    "models": [
+        {
+            "model": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+            "model_short_name": "ministral-14b"
+        },
+        {
+            "model": "OpenLLM-France/Luciole-1B-SFT-1.1",
+            "model_short_name": "luciole-1b"
+        },
+        {
+            "model": "Qwen/Qwen3-14B",
+            "model_short_name": "qwen3-14b"
+        },
+        {
+            "model": "OpenLLM-France/Luciole-8B-SFT-1.1",
+            "model_short_name": "luciole-8b"
+        }
+    ],
+    "judge_models": [
+        {
+            "model": "mistralai/Ministral-3-14B-Reasoning-2512",
+            "model_short_name": "ministral-14b-reasoning"
+        },
+        {
+            "model": "Qwen/Qwen3-14B",
+            "model_short_name": "qwen3-14b"
+        }
+    ]
+}
