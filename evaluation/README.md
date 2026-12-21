@@ -75,6 +75,21 @@ Task files in `tasks/` define which benchmarks to run:
 
 You can create custom task files — one lighteval task per line.
 
+Finetune evaluation runs `luciole_rag_v2_generic` on four RAG subsets, with the judge
+lighteval sets for these tasks: Qwen3-32B on the local vLLM backend, thinking
+disabled (`luciole_rag_v2.txt`, the strict variants, runs without judge). Run both
+preload scripts above before submitting offline jobs, with Hugging Face access to
+`OpenLLM-France/Luciole_RAG_bench`. `evaluate_experiment.py` gives the judge a 16K
+context on an 80 GB GPU (tested on one H100: Qwen3-32B in bf16 leaves about 8 GiB for
+its KV cache).
+The `rag_v2` plot group reports the judge's accuracy (score 4 or 5 out of 5), the
+judged refusal F1 and recall, and fuzzy answer matching, which needs no judge. The
+F1 is lighteval's
+`refusal_judge_f1_qwen3_32b`: refusal judge on unanswerable rows, factual judge on
+answerable ones, unreadable verdicts excluded. The `rag` and `quick` groups, and the
+`instruct` alias, keep luciole_rag version 1 (`rag2.txt`): the two versions are not
+comparable.
+
 ### Evaluate all checkpoints of an experiment
 
 ```bash

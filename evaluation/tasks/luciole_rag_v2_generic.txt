@@ -1,0 +1,4 @@
+community|luciole_rag_v2:hotpotqa_generic|0
+community|luciole_rag_v2:hotpot_native_french_generic|0
+community|luciole_rag_v2:tatqa_generic|0
+community|luciole_rag_v2:openrag_bench_generic|0
