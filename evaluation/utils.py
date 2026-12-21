@@ -515,18 +515,13 @@ _LUCIOLE_RAG_V2_TASKS = [
 ]
 _LUCIOLE_RAG_V2_ACCURACY = f"factual_judge_accuracy_ge_4_{_LUCIOLE_RAG_V2_JUDGE}"
 _LUCIOLE_RAG_V2_REFUSAL_F1 = f"refusal_judge_f1_{_LUCIOLE_RAG_V2_JUDGE}"
-_LUCIOLE_RAG_V2_REFUSAL_RECALL = f"refusal_judge_recall_{_LUCIOLE_RAG_V2_JUDGE}"
 
-# "rag" with luciole_rag v2: the judge's accuracy (score 4 or 5 out of 5), the judged
-# refusal F1 and recall, and fuzzy answer matching, which needs no judge.
+# "rag" with luciole_rag v2: the judge's accuracy (score 4 or 5 out of 5) and the judged
+# refusal F1, in place of the answer match and pattern-based refusal F1 of version 1.
+# With LongBench, 16 benchmarks: one figure (plot_results puts at most 20 per figure).
 task_group_mapping["rag_v2"] = [
     (task, metric)
-    for metric in (
-        _LUCIOLE_RAG_V2_ACCURACY,
-        _LUCIOLE_RAG_V2_REFUSAL_F1,
-        _LUCIOLE_RAG_V2_REFUSAL_RECALL,
-        "answer_em_fuzzy",
-    )
+    for metric in (_LUCIOLE_RAG_V2_ACCURACY, _LUCIOLE_RAG_V2_REFUSAL_F1)
     for task in _LUCIOLE_RAG_V2_TASKS
 ] + [
     (task, metric)
