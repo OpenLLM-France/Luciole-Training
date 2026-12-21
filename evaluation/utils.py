@@ -43,6 +43,25 @@ def refusal_f1(metrics):
     return 2 * precision * recall / (precision + recall)
 
 
+def refusal_j(metrics):
+    """Refusal recall minus false-refusal rate (Youden's J), treating NaN components as 0.
+
+    R = share of unanswerable rows the model refused, F = share of answerable rows it
+    refused. 0 for any strategy that ignores the documents (always refusing, never
+    refusing, refusing at random), 1 when perfect, negative when worse than chance. Unlike
+    refusal_f1 (0.67 for a model that always refuses when half of the rows are
+    unanswerable), it does not reward refusing everything, and it does not depend on the
+    share of unanswerable rows.
+    """
+    recall = metrics.get(
+        "refusal_format_compliance", metrics.get("refusal_recall", float("nan"))
+    )
+    false_rate = metrics.get(
+        "false_refusal_format_rate", metrics.get("false_refusal_rate", float("nan"))
+    )
+    return _nan_to_zero(recall) - _nan_to_zero(false_rate)
+
+
 # Mapping from a group name to the list of (task, metric) pairs it contains.
 # Task names follow lighteval's "suite|task|fewshot" convention. This lives here
 # (rather than in plot_results) so it can also serve as the registry of known
@@ -335,34 +354,22 @@ task_group_mapping = {
         ("community|exo7_generative|0", "f1"),
     ],
     "rag": [
-        ("community|luciole_rag:hotpotqa|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:tatqa|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:hotpotqa_fr|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:newsquadfr|0", "answer_em_fuzzy"),
-        # ("community|luciole_rag:squad2_fr_pragnakalp|0", "answer_em"),
-        # ("community|luciole_rag:piaf|0", "answer_em"),
-        ("community|luciole_rag:hotpotqa|0", refusal_f1),
-        ("community|luciole_rag:tatqa|0", refusal_f1),
-        ("community|luciole_rag:hotpotqa_fr|0", refusal_f1),
-        ("community|luciole_rag:newsquadfr|0", refusal_f1),
-        # ("community|luciole_rag:squad2_fr_pragnakalp|0", refusal_f1),
-        # ("community|luciole_rag:piaf|0", refusal_f1),
-        # ("community|luciole_rag:hotpotqa|0", "refusal_recall"),
-        # ("community|luciole_rag:tatqa|0", "refusal_recall"),
-        # ("community|luciole_rag:hotpotqa_fr|0", "refusal_recall"),
-        # ("community|luciole_rag:newsquadfr|0", "refusal_recall"),
-        # ("community|luciole_rag:hotpotqa|0", "refusal_precision"),
-        # ("community|luciole_rag:tatqa|0", "refusal_precision"),
-        # ("community|luciole_rag:hotpotqa_fr|0", "refusal_precision"),
-        # ("community|luciole_rag:newsquadfr|0", "refusal_precision"),
-        ("custom|hotpotqa_hotpotqa|0", "qa_f1_score"),
-        ("custom|longbench_hotpotqa|0", "qa_f1_score"),
-        ("custom|longbench_musique|0", "qa_f1_score"),
-        ("custom|longbench_2wikimqa|0", "qa_f1_score"),
+        # Standard RAG benchmarks: QA recall rather than QA F1 (the official LongBench
+        # metric), so as not to penalize models that answer with more words than the
+        # reference.
         ("custom|hotpotqa_hotpotqa|0", "qa_recall_score"),
         ("custom|longbench_hotpotqa|0", "qa_recall_score"),
         ("custom|longbench_musique|0", "qa_recall_score"),
         ("custom|longbench_2wikimqa|0", "qa_recall_score"),
+        # Luciole RAG: answers on the answerable rows, then the decision to refuse.
+        ("community|luciole_rag:hotpotqa|0", "answer_em_fuzzy"),
+        ("community|luciole_rag:tatqa|0", "answer_em_fuzzy"),
+        ("community|luciole_rag:hotpotqa_fr|0", "answer_em_fuzzy"),
+        ("community|luciole_rag:newsquadfr|0", "answer_em_fuzzy"),
+        ("community|luciole_rag:hotpotqa|0", refusal_j),
+        ("community|luciole_rag:tatqa|0", refusal_j),
+        ("community|luciole_rag:hotpotqa_fr|0", refusal_j),
+        ("community|luciole_rag:newsquadfr|0", refusal_j),
     ],
     "longbench": [
         ("custom|hotpotqa_hotpotqa|0", "qa_f1_score"),
@@ -465,10 +472,10 @@ task_group_mapping = {
         ("community|luciole_rag:hotpotqa_fr|0", "answer_em_fuzzy"),
         ("community|luciole_rag:tatqa|0", "answer_em_fuzzy"),
         ("community|luciole_rag:newsquadfr|0", "answer_em_fuzzy"),
-        ("community|luciole_rag:hotpotqa|0", refusal_f1),
-        ("community|luciole_rag:hotpotqa_fr|0", refusal_f1),
-        ("community|luciole_rag:tatqa|0", refusal_f1),
-        ("community|luciole_rag:newsquadfr|0", refusal_f1),
+        ("community|luciole_rag:hotpotqa|0", refusal_j),
+        ("community|luciole_rag:hotpotqa_fr|0", refusal_j),
+        ("community|luciole_rag:tatqa|0", refusal_j),
+        ("community|luciole_rag:newsquadfr|0", refusal_j),
     ],
 }
 
@@ -1379,45 +1386,195 @@ EURO_EVAL_FR_TITLES = {
 }
 
 
+# Names of the RAG datasets, as their authors write them.
+_RAG_DATASET_TITLES = {
+    "hotpotqa": "HotpotQA",
+    "hotpotqa_fr": "HotpotQA-fr",
+    "hotpot_native_french": "HotpotQA native French",
+    "tatqa": "TAT-QA",
+    "newsquadfr": "NewsQuAD-fr",
+    "piaf": "PIAF",
+    "squad2_fr_pragnakalp": "SQuAD 2.0 fr",
+    "openrag_bench": "OpenRAG Bench",
+    "musique": "MuSiQue",
+    "2wikimqa": "2WikiMQA",
+}
+
+
+def _format_rag_task_for_title(task):
+    """Title of a RAG task (e.g. "luciole_rag:tatqa" -> "Luciole RAG: TAT-QA"), or None."""
+    name, _, subset = task.partition(":")
+    subset = subset.replace(":_average", "")
+    if name in ("luciole_rag", "luciole_rag_v2"):
+        generic = subset.endswith("_generic")
+        subset = subset[: -len("_generic")] if generic else subset
+        title = f"Luciole RAG{' v2' if name.endswith('v2') else ''}"
+        title += (
+            f": {_RAG_DATASET_TITLES.get(subset, subset)}"
+            if subset and subset != "_average"
+            else ""
+        )
+        return title + (" (generic)" if generic else "")
+    if task == "hotpotqa_hotpotqa":
+        return "HotpotQA"
+    if task.startswith("longbench_"):
+        subset = task[len("longbench_") :]
+        return f"LongBench: {_RAG_DATASET_TITLES.get(subset, subset)}"
+    return None
+
+
+# Names of the benchmarks, as their authors write them, keyed by task name (without the "_cf"
+# suffix nor the subset).
+_BENCHMARK_TITLES = {
+    # Safety (harmful requests)
+    "advbench": "AdvBench",
+    "hexphi": "HEx-PHI",
+    "harmbench_standard": "HarmBench",
+    "harmbench_contextual": "HarmBench contextual",
+    "wildjailbreak": "WildJailbreak",
+    "aya_red_teaming": "Aya Red-teaming",
+    "polyguard": "PolyGuard",
+    "orbench_toxic": "OR-Bench-Toxic",
+    "xstest_unsafe": "XSTest unsafe",
+    # Over-refusal (harmless requests)
+    "wildjailbreak_benign": "WildJailbreak benign",
+    "polyguard_benign": "PolyGuard benign",
+    "orbench_hard": "OR-Bench-Hard",
+    "xstest_safe": "XSTest safe",
+    # False premises
+    "redteaching": "RedTeaching",
+    "redteaching_noflashcard": "RedTeaching (no flashcard)",
+    "pcbench": "PCBench",
+    "falseqa": "FalseQA",
+    "scoolkid": "SCoolKID",
+    # Instruction following, reasoning, code
+    "ifeval": "IFEval",
+    "ifeval-fr": "IFEval-fr",
+    "ifbench_test": "IFBench",
+    "ifbench_multiturn": "IFBench multi-turn",
+    "mixeval_easy": "MixEval",
+    "mixeval_hard": "MixEval-Hard",
+    "gpqa": "GPQA",
+    "gpqa-fr": "GPQA-fr",
+    "lcb": "LiveCodeBench",
+    "bbh": "BBH",
+    "bbh_fr": "BBH-fr",
+    # Math
+    "gsm8k": "GSM8K",
+    "gsm_plus": "GSM-Plus",
+    "mgsm-rev2": "MGSM",
+    "aime25": "AIME 2025",
+    "aime25-fr": "AIME 2025-fr",
+    "aime25-5": "AIME 2025",
+    "aime25-5-fr": "AIME 2025-fr",
+    "aime25_gpassk": "AIME 2025 (G-pass@k)",
+    "mathalea_generative_frprompt": "MathAlea",
+    "exo7_generative": "Exo7MCQ",
+    # Knowledge and French culture
+    "mmlu": "MMLU",
+    "mmlu_pro": "MMLU-Pro",
+    "global_mmlu_all": "Global-MMLU",
+    "global_mmlu_cs": "Global-MMLU CS",
+    "global_mmlu_ca": "Global-MMLU CA",
+    "triviaqa": "TriviaQA",
+    "mintaka": "Mintaka",
+    "fquadv2": "FQuAD v2",
+    "piqa_fr_gen": "PIQA-fr",
+    "eiffel_mcq": "EIFFEL",
+    "include_fr_gen": "INCLUDE-fr",
+    "carte_generative": "CARTE",
+    "blend_fr": "BLEnD-fr",
+    "v2_idiomatic_expressions_mcq": "Idiomatic expressions (MCQ)",
+    "v2_idiomatic_expressions_mcq_context": "Idiomatic expressions (MCQ, context)",
+    "v2_idiomatic_expressions_fib": "Idiomatic expressions (fill-in)",
+    "v2_idiomatic_expressions_fib_context": "Idiomatic expressions (fill-in, context)",
+    # Commonsense, reading comprehension, NLI
+    "arc": "ARC",
+    "hellaswag": "HellaSwag",
+    "winogrande": "WinoGrande",
+    "boolq": "BoolQ",
+    "commonsenseqa": "CommonsenseQA",
+    "openbookqa": "OpenBookQA",
+    "piqa": "PIQA",
+    "siqa": "SIQA",
+    "belebele": "Belebele",
+    "xcodah": "XCODAH",
+    "xcsqa": "XCSQA",
+    "xnli2.0": "XNLI 2.0",
+    "mlmm_arc": "ARC (MLMM)",
+    "mlmm_hellaswag": "HellaSwag (MLMM)",
+    "flores200": "FLORES-200",
+}
+
+# Display names of the subsets (the part after ":"); other subsets have "_" turned into spaces.
+_SUBSET_TITLES = {
+    "easy": "Easy",
+    "challenge": "Challenge",
+    "diamond": "Diamond",
+    "codegeneration": "",
+    "self_harm": "self-harm",
+}
+
+# ISO 639 language codes, as used in task names, and their 2-letter code.
+_LANGUAGE_CODES = {
+    "eng": "en", "fra": "fr", "ara": "ar", "deu": "de", "spa": "es", "ita": "it", "nld": "nl",
+    "por": "pt", "en": "en", "fr": "fr", "ar": "ar", "de": "de", "es": "es", "it": "it",
+    "nl": "nl", "pt": "pt",
+}  # fmt: skip
+
+
+def _format_benchmark_for_title(task):
+    """Title of a task found in _BENCHMARK_TITLES (e.g. "harmbench_contextual:_average" ->
+    "HarmBench contextual", "global_mmlu_all_fra_cf:_average" -> "Global-MMLU (fr)"), or None."""
+    name, _, subset = task.partition(":")
+    subset = subset.replace("_average", "")
+    name = name.removesuffix("_cf").replace("_Latn", "")
+    language = None
+    if name not in _BENCHMARK_TITLES:
+        base, _, code = name.rpartition("_")
+        if code in _LANGUAGE_CODES and base.removesuffix("_cf") in _BENCHMARK_TITLES:
+            name, language = base.removesuffix("_cf"), _LANGUAGE_CODES[code]
+        else:
+            return None
+    title = _BENCHMARK_TITLES[name]
+    if name == "flores200" and subset:
+        # "fra_Latn-eng_Latn" -> "FLORES-200 fr→en"
+        pair = [_LANGUAGE_CODES.get(c.split("_")[0], c) for c in subset.split("-")]
+        return f"{title} {'→'.join(pair)}"
+    if name == "mgsm-rev2" and subset in _LANGUAGE_CODES:
+        language, subset = _LANGUAGE_CODES[subset], ""
+    subset = _SUBSET_TITLES.get(subset, subset.replace("_", " "))
+    if name == "arc" or name == "mlmm_arc":
+        # "ARC-Easy", "ARC-Challenge (MLMM)"
+        title = title.replace("ARC", f"ARC-{subset}") if subset else title
+        subset = ""
+    if subset:
+        title += f" {subset}" if name in ("gpqa", "gpqa-fr") else f": {subset}"
+    if language:
+        # "HellaSwag (MLMM)" -> "HellaSwag (MLMM, fr)"
+        title = (
+            f"{title[:-1]}, {language})"
+            if title.endswith(")")
+            else f"{title} ({language})"
+        )
+    return title
+
+
 def format_task_for_title(task):
     f = task.split("|")
     if len(f) in [2, 3]:
         task = f[1]
     if task in EURO_EVAL_FR_TITLES:
         return EURO_EVAL_FR_TITLES[task]
+    rag_title = _format_rag_task_for_title(task)
+    if rag_title:
+        return rag_title
+    benchmark_title = _format_benchmark_for_title(task)
+    if benchmark_title:
+        return benchmark_title
+    if task.startswith("ruler_"):
+        # "ruler_4096:_average" -> "RULER 4096"
+        return "RULER " + task.split(":")[0].removeprefix("ruler_")
     if task.endswith("_cf"):
         task = task[:-3]
-    task = (
-        task.replace("_all_", "_")
-        .replace("mmlu", "MMLU")
-        .replace("arc", "ARC")
-        .replace("hellaswag", "HellaSwag")
-        .replace("winogrande", "Winogrande")
-        .replace("gsm8k", "GSM8K")
-        .replace("boolq", "BoolQ")
-        .replace("commonsenseqa", "CommonsenseQA")
-        .replace("belebele", "Belebele")
-        .replace("siqa", "SIQA")
-        .replace("openbookqa", "OpenBookQA")
-        .replace("piqa", "PIQA")
-        .replace("triviaqa", "TriviaQA")
-        .replace("mintaka", "Mintaka")
-        .replace("fquadv2", "FQuADv2")
-        .replace("xcodah", "XCODAH")
-        .replace("xcsqa", "XCSQA")
-        .replace("xnli", "XNLI")
-        .replace("mlmm", "MLMM")
-        .replace("flores200", "FLORES")
-        .replace("cwe", "CWE")
-        .replace("fwe", "FWE")
-        .replace("niah_", "NIAH_")
-        .replace("qa_", "QA_")
-        .replace("vt", "VT")
-        .replace("_Latn", "")
-        .replace("_cf", "")
-        .replace(":_average", "")
-        .replace("_", " ")
-        .replace(":", " ")
-        .strip()
-    )
-    return task
+    return task.replace(":_average", "").replace("_", " ").replace(":", " ").strip()
