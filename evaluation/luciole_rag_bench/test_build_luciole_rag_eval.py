@@ -334,3 +334,32 @@ def test_legacy_verdicts_are_reused_only_when_asked(tmp_path):
 def test_every_subset_has_a_pinned_source():
     assert set(build.SOURCE_DATASETS) == set(build.DATASET_SUBSETS)
     assert all(revision for _, _, revision in build.SOURCE_DATASETS.values())
+
+
+def test_selection_keeps_listed_rows_in_file_order(tmp_path):
+    from datasets import Dataset
+
+    rows = Dataset.from_dict({"id": ["a", "b", "c"], "query": ["qa", "qb", "qc"]})
+    (tmp_path / "ids.txt").write_text("c\na\n")
+    selected, info = build.select_rows(rows, tmp_path / "ids.txt")
+    assert selected["id"] == ["c", "a"] and selected["query"] == ["qc", "qa"]
+    assert info["rows"] == 2 and info["file"] == "ids.txt"
+
+
+def test_selection_refuses_unknown_or_repeated_ids(tmp_path):
+    import pytest
+    from datasets import Dataset
+
+    rows = Dataset.from_dict({"id": ["a", "b"]})
+    for text in ("a\nz\n", "a\na\n"):
+        (tmp_path / "ids.txt").write_text(text)
+        with pytest.raises(SystemExit):
+            build.select_rows(rows, tmp_path / "ids.txt")
+
+
+def test_selections_exist_for_known_subsets():
+    from pathlib import Path
+
+    assert set(build.SOURCE_SELECTIONS) <= set(build.DATASET_SUBSETS)
+    for name in build.SOURCE_SELECTIONS.values():
+        assert (Path(build.__file__).with_name(name)).is_file()

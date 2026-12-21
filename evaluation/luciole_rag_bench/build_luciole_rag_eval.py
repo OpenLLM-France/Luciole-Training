@@ -5,8 +5,10 @@ built here once, checked, and published as a versioned dataset, instead of
 being rebuilt by the prompt function at every evaluation.
 
 Source rows follow the prompt-agnostic schema (``id``, ``query``,
-``retrieved_documents``, ``titles``, ``supporting_index``, ``answer``). For
-each subset:
+``retrieved_documents``, ``titles``, ``supporting_index``, ``answer``). A
+subset listed in ``SOURCE_SELECTIONS`` first keeps only the source rows its id
+file lists, in that order (hotpotqa: the questions an external audit found
+sound). For each subset:
 
 1. Partition. An md5 bucket on the row id picks a fraction
    (``--drop-ratio``, 0.5) of the answerable rows to turn into synthetic
@@ -152,6 +154,15 @@ SOURCE_DATASETS = {
         "cc59ec2478ea051eb519b2d73cb30706ad3be11f",
     ),
 }
+
+# Row selection applied to a subset's source rows, in order: one row id per
+# line of a file next to this script. The rows of the selection are the source
+# rows unchanged; only their set and order differ. hotpotqa keeps the 4,718
+# validation questions that the multi-hop audit of "Do Not Blame Your RAG
+# System" (ICLR 2027 submission, LLM Auditor + two human annotators) found
+# sound, ordered so that lighteval's seed-42 shuffle puts questions judged
+# clean by two annotators at ranks 0-499 (see select_hotpotqa_audited.py).
+SOURCE_SELECTIONS = {"hotpotqa": "hotpotqa_audited_ids.txt"}
 
 DROP_RATIO = 0.5
 BACKFILL_CANDIDATES = 16
@@ -820,12 +831,33 @@ def source_row(row: dict) -> dict:
     }
 
 
+def select_rows(rows: Dataset, path: Path) -> tuple[Dataset, dict]:
+    """Keep the rows whose id is listed in ``path`` (one per line), in its order."""
+    data = path.read_bytes()
+    ids = data.decode().split()
+    position = {str(row_id): i for i, row_id in enumerate(rows["id"])}
+    missing = [row_id for row_id in ids if row_id not in position]
+    if missing or len(set(ids)) != len(ids):
+        raise SystemExit(
+            f"{path.name}: {len(missing)} ids absent from the source, "
+            f"{len(ids) - len(set(ids))} repeated"
+        )
+    return rows.select([position[row_id] for row_id in ids]), {
+        "file": path.name,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "rows": len(ids),
+    }
+
+
 def build_subset(
     subset: str, args, judge: ContextJudge | None, jev: JevJudge | None
 ) -> dict:
     repo, config, revision = SOURCE_DATASETS[subset]
     split = DATASET_EVAL_SPLITS.get(subset, "test")
     rows = load_dataset(repo, config, revision=revision, split=split)
+    selection = None
+    if subset in SOURCE_SELECTIONS:
+        rows, selection = select_rows(rows, Path(__file__).with_name(SOURCE_SELECTIONS[subset]))
     if args.limit:
         rows = rows.select(range(min(args.limit, len(rows))))
     pool = BackfillPool(rows, language=SUBSET_LANGUAGE[subset])
@@ -906,6 +938,7 @@ def build_subset(
             "config": config,
             "revision": revision,
             "split": split,
+            **({"selection": selection} if selection else {}),
         },
         "file": str(path.relative_to(args.output)),
         "counts": dict(counts),
