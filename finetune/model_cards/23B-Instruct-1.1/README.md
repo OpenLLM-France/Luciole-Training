@@ -15,21 +15,25 @@ datasets:
 
 # Model Card for Luciole-23B-Instruct-1.1
 
-* [Model Description](#model-description)
-  * [Bias, Risks, and Limitations](#bias-risks-and-limitations)
-  * [Recommendations](#recommendations)
-* [Training Details](#training-details)
-  * [Training Data](#training-data)
-  * [Instruction template](#instruction-template)
-  * [Training Procedure](#training-procedure)
-* [Evaluation](#evaluation)
-* [Using the model](#using-the-model)
-  * [With ollama](#with-ollama)
-  * [With vLLM](#with-vllm)
-* [Citation](#citation)
-* [Acknowledgements](#acknowledgements)
-* [License](#license)
-* [Contact](#contact)
+- [Model Card for Luciole-23B-Instruct-1.1](#model-card-for-luciole-23b-instruct-11)
+  - [Model Description](#model-description)
+    - [Bias, Risks, and Limitations](#bias-risks-and-limitations)
+    - [Recommendations](#recommendations)
+  - [Training details](#training-details)
+    - [Training data](#training-data)
+    - [Instruction template](#instruction-template)
+    - [Training procedure](#training-procedure)
+  - [Evaluation](#evaluation)
+  - [Using the model](#using-the-model)
+    - [With ollama](#with-ollama)
+    - [With vLLM](#with-vllm)
+      - [1. Run vLLM Docker Container](#1-run-vllm-docker-container)
+      - [2. Query the model with the OpenAI Client in Python](#2-query-the-model-with-the-openai-client-in-python)
+      - [3. Tool calling](#3-tool-calling)
+  - [Citation](#citation)
+  - [Acknowledgements](#acknowledgements)
+  - [License](#license)
+  - [Contact](#contact)
 
 ## Model Description
 
@@ -125,7 +129,7 @@ Links to the interim models: [SFT with thinking](https://dl.labs.linagora.com/fi
 <!--<sup>*</sup>As noted above, while Luciole-23B-SFT-1.1 is trained on sequences of 16384 tokens, it maintains the capacity of the original base model, [OpenLLM-France/Luciole-23B-Base](https://huggingface.co/OpenLLM-France/Luciole-23B-Base), to handle context sizes of up to 131K tokens.-->
 
 ## Evaluation
-Overall, Luciole-23B-Instruct-1.1 performs comparably with other open source instruct models of the same size. The model performs particularly well on instruction following benchmarks. Its performance on French language instruction following (ifeval-fr) is notable since Luciole-23B-Instruct-1.1 was finetuned on mostly English language data. This is likely the effect of seeing a larger proportion of French data during pretraining.  
+Overall, Luciole-23B-Instruct-1.1 performs comparably with other open source instruct models of the same size. The model performs particularly well on instruction following benchmarks. Its performance on French language instruction following (ifeval-fr) is notable since Luciole-23B-Instruct-1.1 was finetuned on mostly English language data. This is likely the effect of seeing a larger proportion of French data during pretraining.  Luciole-23B-Instruct-1.1 exhibits moderate performance in math. For a stronger math model, try out [OpenLLM-France/Luciole-8B-KD-Math-Instruct-1.1](https://huggingface.co/OpenLLM-France/Luciole-8B-KD-Math-Instruct-1.1).
 
 <center>
    <img src='benchmark_eval.png' width='800px'>
@@ -239,21 +243,18 @@ We gratefully acknowledge BPI France for funding the OpenLLM France project unde
 Training of Luciole-23B-Instruct-1.1 was made possible by computing AI and storage resources by [GENCI](https://www.genci.fr/) at [IDRIS](http://www.idris.fr/) thanks to the project A0181016189 on the supercomputer Jean Zay’s H100 partition. We gratefully acknowledge their support. 
 
 
-Luciole-23B-Instruct-1.1 was created by members of [LINAGORA](https://labs.linagora.com/) and the [OpenLLM-France](https://www.openllm-france.fr/) community, including in alphabetical order:
+Luciole-23B-Instruct-1.1 was created by members of [LINAGORA](https://labs.linagora.com/), including in alphabetical order:
 
-Akshay Chaturvedi (LINAGORA)  
-Liam Duignan (CEA List)  
-Olivier Ferret (CEA List)  
-Olivier Gouvert (LINAGORA)  
-Émile Hazard (Opsci)  
-Julie Hunter (LINAGORA)   
-Jean-Pierre Lorré (LINAGORA)  
-Jérôme Louradour (LINAGORA)   
-Michel-Marie Maudet (LINAGORA)  
-Kate Thompson (LINAGORA)  
-Matteo Van Ypersele de Strihou (LINAGORA) 
+Akshay Chaturvedi   
+Olivier Gouvert     
+Julie Hunter  
+Jean-Pierre Lorré  
+Jérôme Louradour  
+Michel-Marie Maudet  
+Kate Thompson  
+Matteo Van Ypersele de Strihou  
 
-Particular thanks to the following OpenLLM France members for their valuable input: Clément Bénesse (Opsci), Christophe Cerisara (LORIA) and Gabriel Lauzzana (LORIA).  
+Particular thanks to the following [OpenLLM-France](https://www.openllm-france.fr/) members for their valuable input: Liam Duignan (CEA List), Olivier Ferret (CEA List), Émile Hazard (Opsci), and Gabriel Lauzzana (LORIA).    
   
 We thank the support teams from IDRIS and NVIDIA for technical guidance throughout the project.
 

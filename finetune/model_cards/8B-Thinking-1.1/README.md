@@ -14,21 +14,24 @@ tags:
 
 # Model Card for Luciole-8B-Thinking-1.1
 
-* [Model Description](#model-description)
-  * [Bias, Risks, and Limitations](#bias-risks-and-limitations)
-  * [Recommendations](#recommendations)
-* [Training Details](#training-details)
-  * [Training Data](#training-data)
-  * [Instruction template](#instruction-template)
-  * [Training Procedure](#training-procedure)
-* [Evaluation](#evaluation)
-* [Using the model](#using-the-model)
-  * [With ollama](#with-ollama)
-  * [With vLLM](#with-vllm)
-* [Citation](#citation)
-* [Acknowledgements](#acknowledgements)
-* [License](#license)
-* [Contact](#contact)
+- [Model Card for Luciole-8B-Thinking-1.1](#model-card-for-luciole-8b-thinking-11)
+  - [Model Description](#model-description)
+    - [Bias, Risks, and Limitations](#bias-risks-and-limitations)
+    - [Recommendations](#recommendations)
+  - [Training details](#training-details)
+    - [Training data](#training-data)
+    - [Training procedure](#training-procedure)
+  - [Evaluation](#evaluation)
+  - [Using the model](#using-the-model)
+    - [With ollama](#with-ollama)
+    - [With vLLM](#with-vllm)
+      - [1. Run vLLM Docker Container](#1-run-vllm-docker-container)
+      - [2. Query the model with the OpenAI Client in Python](#2-query-the-model-with-the-openai-client-in-python)
+      - [3. Tool calling](#3-tool-calling)
+  - [Citation](#citation)
+  - [Acknowledgements](#acknowledgements)
+  - [License](#license)
+  - [Contact](#contact)
 
 > [!NOTE]
 > **NOTE:** Although this model has undergone safety alignment during the DPO thinking phase, it could still generate unsafe output for certain inputs. The model also has not been trained on identity prompts, so it may not correctly answer the questions about its name/origin. The Luciole models are under active development and we plan to address these issues in future versions.  
@@ -95,7 +98,7 @@ Links to the interim models: [SFT with thinking](https://dl.labs.linagora.com/fi
 
 The two figures compare the performance of Luciole 1.1 Thinking models with other thinking models on English and French benchmarks. All the models were evaluated with ```temperature = 0``` and a thinking budget of 5000 tokens. For the Olmo models, we ran evaluation on Think-DPO variant as Olmo-Think had undergone an additional stage of RLVR training.
 
-Luciole-8B-Thinking-1.1 outperforms Olmo-3-7B-Think-DPO and Ministral-3-8B-Reasoning-2512 on several English instruction following benchmarks, like ifeval and ifbench-test.  Luciole-8B-Thinking-1.1 performs at par with Ministral-3-8B-Reasoning-2512 on mixeval easy and mixeval hard.
+Luciole-8B-Thinking-1.1 outperforms Olmo-3-7B-Think-DPO and Ministral-3-8B-Reasoning-2512 on several English instruction following benchmarks, like ifeval and ifbench-test.  Luciole-8B-Thinking-1.1 performs at par with Ministral-3-8B-Reasoning-2512 on mixeval easy and mixeval hard. It displays moderate performance in math; for a stronger math model, try out [OpenLLM-France/Luciole-8B-KD-Math-Thinking-1.1](https://huggingface.co/OpenLLM-France/Luciole-8B-KD-Math-Thinking-1.1).
 
 <center>
    <img src='figure_en.png' width='800px'>
@@ -259,21 +262,18 @@ We gratefully acknowledge BPI France for funding the OpenLLM France project unde
 Training of Luciole-8B-Thinking-1.1 was made possible by computing AI and storage resources by [GENCI](https://www.genci.fr/) at [IDRIS](http://www.idris.fr/) thanks to the project A0181016189 on the supercomputer Jean Zay’s H100 partition. We gratefully acknowledge their support. 
 
 
-Luciole-8B-Thinking-1.1 was created by members of [LINAGORA](https://labs.linagora.com/) and the [OpenLLM-France](https://www.openllm-france.fr/) community, including in alphabetical order:
+Luciole-8B-Thinking-1.1 was created by members of [LINAGORA](https://labs.linagora.com/), including in alphabetical order:
 
-Akshay Chaturvedi (LINAGORA)  
-Liam Duignan (CEA List)  
-Olivier Ferret (CEA List)  
-Olivier Gouvert (LINAGORA)  
-Émile Hazard (Opsci)  
-Julie Hunter (LINAGORA)   
-Jean-Pierre Lorré (LINAGORA)  
-Jérôme Louradour (LINAGORA)   
-Michel-Marie Maudet (LINAGORA)  
-Kate Thompson (LINAGORA)  
-Matteo Van Ypersele de Strihou (LINAGORA) 
+Akshay Chaturvedi   
+Olivier Gouvert     
+Julie Hunter  
+Jean-Pierre Lorré  
+Jérôme Louradour  
+Michel-Marie Maudet  
+Kate Thompson  
+Matteo Van Ypersele de Strihou  
 
-Particular thanks to the following OpenLLM France members for their valuable input: Clément Bénesse (Opsci), Christophe Cerisara (LORIA) and Gabriel Lauzzana (LORIA).  
+Particular thanks to the following [OpenLLM-France](https://www.openllm-france.fr/) members for their valuable input: Liam Duignan (CEA List), Olivier Ferret (CEA List), Émile Hazard (Opsci), and Gabriel Lauzzana (LORIA).      
   
 We thank the support teams from IDRIS and NVIDIA for technical guidance throughout the project.
 
@@ -289,3 +289,4 @@ Copyright (c) 2025-2026 LINAGORA SAS. Luciole-8B-Thinking-1.1 is developed by LI
 ## Contact
 
 contact@openllm-france.fr
+

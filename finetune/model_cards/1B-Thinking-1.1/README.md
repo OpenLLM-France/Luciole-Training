@@ -14,21 +14,24 @@ tags:
 
 # Model Card for Luciole-1B-Thinking-1.1
 
-* [Model Description](#model-description)
-  * [Bias, Risks, and Limitations](#bias-risks-and-limitations)
-  * [Recommendations](#recommendations)
-* [Training Details](#training-details)
-  * [Training Data](#training-data)
-  * [Instruction template](#instruction-template)
-  * [Training Procedure](#training-procedure)
-* [Evaluation](#evaluation)
-* [Using the model](#using-the-model)
-  * [With ollama](#with-ollama)
-  * [With vLLM](#with-vllm)
-* [Citation](#citation)
-* [Acknowledgements](#acknowledgements)
-* [License](#license)
-* [Contact](#contact)
+- [Model Card for Luciole-1B-Thinking-1.1](#model-card-for-luciole-1b-thinking-11)
+  - [Model Description](#model-description)
+    - [Bias, Risks, and Limitations](#bias-risks-and-limitations)
+    - [Recommendations](#recommendations)
+  - [Training details](#training-details)
+    - [Training data](#training-data)
+    - [Training procedure](#training-procedure)
+  - [Evaluation](#evaluation)
+  - [Using the model](#using-the-model)
+    - [With ollama](#with-ollama)
+    - [With vLLM](#with-vllm)
+      - [1. Run vLLM Docker Container](#1-run-vllm-docker-container)
+      - [2. Query the model with the OpenAI Client in Python](#2-query-the-model-with-the-openai-client-in-python)
+      - [3. Tool calling](#3-tool-calling)
+  - [Citation](#citation)
+  - [Acknowledgements](#acknowledgements)
+  - [License](#license)
+  - [Contact](#contact)
 
 > [!NOTE]
 > **NOTE:** Although this model has undergone safety alignment during the DPO thinking phase, it could still generate unsafe output for certain inputs. The model also has not been trained on identity prompts, so it may not correctly answer the questions about its name/origin. The Luciole models are under active development and we plan to address these issues in future versions.  
@@ -260,21 +263,18 @@ We gratefully acknowledge BPI France for funding the OpenLLM France project unde
 Training of Luciole-1B-Thinking-1.1 was made possible by computing AI and storage resources by [GENCI](https://www.genci.fr/) at [IDRIS](http://www.idris.fr/) thanks to the project A0181016189 on the supercomputer Jean Zay’s H100 partition. We gratefully acknowledge their support. 
 
 
-Luciole-1B-Thinking-1.1 was created by members of [LINAGORA](https://labs.linagora.com/) and the [OpenLLM-France](https://www.openllm-france.fr/) community, including in alphabetical order:
+Luciole-1B-Thinking-1.1 was created by members of [LINAGORA](https://labs.linagora.com/), including in alphabetical order:
 
-Akshay Chaturvedi (LINAGORA)  
-Liam Duignan (CEA List)  
-Olivier Ferret (CEA List)  
-Olivier Gouvert (LINAGORA)  
-Émile Hazard (Opsci)  
-Julie Hunter (LINAGORA)   
-Jean-Pierre Lorré (LINAGORA)  
-Jérôme Louradour (LINAGORA)   
-Michel-Marie Maudet (LINAGORA)  
-Kate Thompson (LINAGORA)  
-Matteo Van Ypersele de Strihou (LINAGORA) 
+Akshay Chaturvedi   
+Olivier Gouvert     
+Julie Hunter  
+Jean-Pierre Lorré  
+Jérôme Louradour  
+Michel-Marie Maudet  
+Kate Thompson  
+Matteo Van Ypersele de Strihou  
 
-Particular thanks to the following OpenLLM France members for their valuable input: Clément Bénesse (Opsci), Christophe Cerisara (LORIA) and Gabriel Lauzzana (LORIA).  
+Particular thanks to the following [OpenLLM-France](https://www.openllm-france.fr/) members for their valuable input: Liam Duignan (CEA List), Olivier Ferret (CEA List), Émile Hazard (Opsci), and Gabriel Lauzzana (LORIA).      
   
 We thank the support teams from IDRIS and NVIDIA for technical guidance throughout the project.
 
